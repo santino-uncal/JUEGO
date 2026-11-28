@@ -125,18 +125,41 @@ function dibujarRecursos() {
   $("recursos").innerHTML = html;
 }
 
+// Grupo de una ciudad: "roma", "fundadas" o "conquistadas"
+const grupoCiudad = (i) => (i === 0 ? "roma" : esConquistada(i) ? "conquistadas" : "fundadas");
+const ciudadesDelGrupo = (g) => estado.colonias.map((_, k) => k + 1).filter((i) => grupoCiudad(i) === g);
+const ultimaVista = { fundadas: null, conquistadas: null };   // a qué ciudad volver al tocar cada grupo
+
+function botonesCiudades() {
+  if (!estado.colonias.length) return "";
+  const g = grupoCiudad(ciudadVista);
+  if (g !== "roma") ultimaVista[g] = ciudadVista;
+  const fund = ciudadesDelGrupo("fundadas"), conq = ciudadesDelGrupo("conquistadas");
+  const grupo = (id, icono, texto, lista) => `<button data-accion="ver-grupo" data-grupo="${id}" class="${g === id ? "activa" : ""}" ${lista && !lista.length ? "disabled" : ""}>
+    ${icono} ${texto}${lista ? ` <small>(${lista.length})</small>` : ""}</button>`;
+  let html = `<div class="grupos-ciudades">
+    ${grupo("roma", ICONOS_CIUDAD.roma, "Roma")}
+    ${grupo("fundadas", ICONOS_CIUDAD.fundada, "Ciudades fundadas", fund)}
+    ${grupo("conquistadas", ICONOS_CIUDAD.conquistada, "Ciudades conquistadas", conq)}
+  </div>`;
+  if (g !== "roma") {
+    html += `<div class="lista-ciudades">${(g === "fundadas" ? fund : conq).map((i) =>
+      `<button data-accion="ver-ciudad" data-ciudad="${i}" class="${i === ciudadVista ? "activa" : ""}">${iconoCiudad(i)} ${nombreCiudad(i)}</button>`).join("")}</div>`;
+  }
+  return html;
+}
+
 function dibujarCiudad() {
-  // Botones para pasar de una ciudad a otra (solo si fundaste alguna)
+  // Botones para pasar de una ciudad a otra: arriba Roma / Fundadas / Conquistadas, abajo las ciudades de ese grupo
   if (!lotesDe(ciudadVista)) ciudadVista = 0;
-  const nombres = ["Roma", ...estado.colonias.map((col) => col.nombre)];
-  $("ciudades").innerHTML = nombres.length < 2 ? "" : nombres.map((n, i) =>
-    `<button data-accion="ver-ciudad" data-ciudad="${i}" class="${i === ciudadVista ? "activa" : ""}">${iconoCiudad(i)} ${n}</button>`).join("");
+  $("ciudades").innerHTML = botonesCiudades();
 
   // Nivel de la ciudad y botón para agrandarla
   const nivel = nivelCiudad(ciudadVista);
   const maximo = nivelMaximo(ciudadVista);
   const pn = puedeSubirNivel(ciudadVista);
-  $("nivel-ciudad").innerHTML = `<span>${iconoCiudad(ciudadVista)} <b>${nombreCiudad(ciudadVista)}</b> · nivel <b>${nivel}</b> de ${maximo}
+  $("nivel-ciudad").innerHTML = `<span>${iconoCiudad(ciudadVista)} <b>${nombreCiudad(ciudadVista)}</b>${ciudadVista > 0
+      ? ` <button data-accion="renombrar" class="claro mini" title="Cambiarle el nombre">✏️</button>` : ""} · nivel <b>${nivel}</b> de ${maximo}
       · ${lotesDe(ciudadVista).length} terrenos
       · <span title="Bosques, colinas y montañas cerca de la ciudad: hacen rendir más a las granjas, los aserraderos y las canteras">cerca: ${textoEntorno(posCiudad(ciudadVista).x, posCiudad(ciudadVista).y)}</span></span>` +
     (nivel >= maximo ? `<small>Llegó a su tamaño máximo.</small>` :
@@ -593,13 +616,13 @@ function dibujarMapa() {
     const d = ENEMIGOS[id];
     if (!vista(d.x, d.y)) continue;
     const vivo = estado.enemigos[id].vivo;
-    capa.lugares.push({ x: d.x, y: d.y, icono: ICONOS_CIUDAD[!vivo ? "conquistada" : d.independiente ? "independiente" : "enemiga"], nombre: (esVasallo(id) ? "👑 " : "") + d.ciudad, mio: !vivo, vasallo: esVasallo(id), capital: vivo && !d.independiente });
+    capa.lugares.push({ x: d.x, y: d.y, icono: ICONOS_CIUDAD[!vivo ? "conquistada" : d.independiente ? "independiente" : "enemiga"], nombre: (esVasallo(id) ? "👑 " : "") + ((!vivo && nombreConquistada(id)) || d.ciudad), mio: !vivo, vasallo: esVasallo(id), capital: vivo && !d.independiente });
   }
   for (const id in ENEMIGOS) {
     for (const c of ciudadesExtra(id)) {
       if (!vista(c.x, c.y)) continue;
       const mia = duenoDe(c.x, c.y) === "roma";
-      capa.lugares.push({ x: c.x, y: c.y, icono: ICONOS_CIUDAD[mia ? "conquistada" : "enemiga"], nombre: c.nombre, mio: mia });
+      capa.lugares.push({ x: c.x, y: c.y, icono: ICONOS_CIUDAD[mia ? "conquistada" : "enemiga"], nombre: (mia && nombreConquistada(id, ciudadesExtra(id).indexOf(c))) || c.nombre, mio: mia });
     }
   }
   // Paradas de las caravanas de la Ruta de la Seda
@@ -1816,6 +1839,31 @@ document.addEventListener("click", (ev) => {
     }
     case "subir-nivel": subirNivel(ciudadVista); break;
     case "ver-ciudad": ciudadVista = +d.ciudad; loteElegido = null; moviendo = null; cambiarVista("ciudad"); break;
+    case "ver-grupo": {
+      const g = d.grupo;
+      const lista = g === "roma" ? [0] : ciudadesDelGrupo(g);
+      if (!lista.length) return;
+      ciudadVista = lista.includes(ultimaVista[g]) ? ultimaVista[g] : lista[0];
+      loteElegido = null; moviendo = null;
+      cambiarVista("ciudad");
+      break;
+    }
+    case "renombrar": {
+      if (!(ciudadVista > 0)) return;
+      abrirModal(`<h2>✏️ Cambiarle el nombre a ${nombreCiudad(ciudadVista)}</h2>
+        <p><input id="nuevo-nombre" type="text" maxlength="24" value="${escaparAtributo(nombreCiudad(ciudadVista))}" style="width:100%;font-size:1.1em;padding:6px"></p>
+        <div class="fila centrado"><button data-accion="renombrar-si">✔️ Guardar</button><button data-accion="cerrar" class="claro">Cancelar</button></div>`);
+      const inp = $("nuevo-nombre");
+      inp.focus(); inp.select();
+      inp.addEventListener("keydown", (ev) => { if (ev.key === "Enter") document.querySelector('[data-accion="renombrar-si"]').click(); });
+      return;
+    }
+    case "renombrar-si": {
+      const inp = $("nuevo-nombre");
+      if (!inp || !renombrarCiudad(ciudadVista, inp.value)) { if (inp) inp.focus(); return; }
+      cerrarModal();
+      break;
+    }
     case "demoler": {
       // Cartel propio del juego (las ventanitas del navegador pueden estar bloqueadas)
       const ed = EDIFICIOS[lotesDe(ciudadVista)[loteElegido].tipo];

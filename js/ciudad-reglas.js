@@ -979,6 +979,25 @@ const iconoCiudad = (i) => ICONOS_CIUDAD[i === 0 ? "roma" : esConquistada(i) ? "
 const fundadas = () => (estado.colonias || []).filter((c) => !c.conquistada).length;
 const esConquistada = (i) => i > 0 && !!(estado.colonias[i - 1] && estado.colonias[i - 1].conquistada);
 
+// Nombre que le pusiste a una ciudad conquistada (o null si todavía no es tuya)
+function nombreConquistada(id, k) {
+  const c = (estado.colonias || []).find((c) => c.conquistada === id && c.ciudad === k);
+  return c ? c.nombre : null;
+}
+
+// Cambiarle el nombre a una ciudad tuya (Roma no: es Roma). Devuelve el nombre que quedó o "" si no se pudo.
+function renombrarCiudad(i, nombre) {
+  if (!(i > 0) || !estado.colonias[i - 1]) return "";
+  // Sin símbolos raros (< > & ") y no muy largo
+  const limpio = String(nombre || "").replace(/[<>&"]/g, "").replace(/\s+/g, " ").trim().slice(0, 24);
+  if (!limpio) return "";
+  const viejo = estado.colonias[i - 1].nombre;
+  if (limpio === viejo) return limpio;
+  estado.colonias[i - 1].nombre = limpio;
+  anotar(`✏️ ${viejo} ahora se llama ${limpio}.`);
+  return limpio;
+}
+
 // Dónde está una ciudad de un pueblo: k = cuál de sus otras ciudades (sin k = la capital)
 function lugarConquistada(id, k) {
   const d = ENEMIGOS[id];
