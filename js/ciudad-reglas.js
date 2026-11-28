@@ -348,6 +348,7 @@ function puedeDeclararGuerra(id) {
   const e = estado.enemigos[id];
   if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
   if (e.guerra) return { ok: false, motivo: "Ya están en guerra." };
+  if (e.vasallo) return { ok: false, motivo: "Es tu reino vasallo: no se le puede declarar la guerra. Si querés sus tierras, anexalo." };
   if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
   if (enTregua(id)) return { ok: false, motivo: `Firmaron la paz: hay tregua por ${e.tregua - estado.turno} año${e.tregua - estado.turno > 1 ? "s" : ""} más.` };
   return { ok: true };
@@ -391,6 +392,72 @@ function firmarPaz(id) {
   // Los pueblos que atacan solos vuelven a intentarlo recién después de la tregua
   e.proximo = ENEMIGOS[id].primerAtaque ? Math.max(e.proximo || 0, e.tregua + e.cada) : null;
   anotar(`🕊️ Roma firma la paz con ${pueblo(id)}${ganando ? `, que ya ${verbo(id, "perdieron", "perdió")} más de la mitad de sus ciudades y ${verbo(id, "aceptan", "acepta")} enseguida` : ""}. Pagaste ${costo.poder} ⚖️. Te quedás con todo lo que ganaste y hay tregua por ${PAZ.tregua} años.`, "bien");
+  return true;
+}
+
+// ---------- Reinos vasallos ----------
+
+const esVasallo = (id) => !!(estado.enemigos[id] && estado.enemigos[id].vivo && estado.enemigos[id].vasallo);
+// Fuerza de todo tu ejército (para ver si un pueblo te teme)
+const fuerzaRoma = () => poderAtaque(estado.ejercito);
+
+function puedeVasallaje(id) {
+  const e = estado.enemigos[id];
+  const d = ENEMIGOS[id];
+  if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (e.vasallo) return { ok: false, motivo: "Ya es tu vasallo." };
+  if (d.independiente) return { ok: false, motivo: "Las ciudades independientes no aceptan ser vasallas." };
+  if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
+  if (e.marcha) return { ok: false, motivo: "Su ejército está en marcha contra Roma: primero frenalo." };
+  const ganando = e.guerra && masDeLaMitad(id);
+  const falta = VASALLAJE.veces * e.fuerza;
+  if (!ganando && fuerzaRoma() < falta) {
+    return { ok: false, motivo: `No te temen: tu ejército (~${estimar(fuerzaRoma())}) tiene que ser al menos ${VASALLAJE.veces} veces más fuerte que el suyo (~${estimar(e.fuerza)}). O ganales la guerra y tomales más de la mitad de sus ciudades.` };
+  }
+  if (!alcanza({ poder: VASALLAJE.costo })) return { ok: false, motivo: `Te falta ⚖️ poder político: cuesta ${VASALLAJE.costo} y tenés ${Math.floor(estado.rec.poder)}.` };
+  return { ok: true };
+}
+
+// El pueblo se somete: conserva su rey y sus tierras, pero paga tributo y no ataca más
+function hacerVasallo(id) {
+  if (!puedeVasallaje(id).ok) return false;
+  const e = estado.enemigos[id];
+  pagar({ poder: VASALLAJE.costo });
+  e.vasallo = estado.turno;
+  e.guerra = false;
+  e.marcha = null;
+  e.proximo = null;
+  anotar(`👑 ${mayuscula(pueblo(id))} ${verbo(id, "se someten", "se somete")} a Roma: ${ENEMIGOS[id].ciudad} es ahora un reino vasallo. Conserva su rey y sus tierras, te paga tributo y no te ataca más.${cambiarFama(VASALLAJE.fama)}`, "bien");
+  return true;
+}
+
+// Años que lleva siendo vasallo
+const aniosVasallo = (id) => estado.turno - estado.enemigos[id].vasallo;
+
+function puedeAnexar(id) {
+  if (!esVasallo(id)) return { ok: false, motivo: "No es tu vasallo." };
+  const faltan = VASALLAJE.anexarTras - aniosVasallo(id);
+  if (faltan > 0) return { ok: false, motivo: `Todavía no confían en Roma: podés anexarlo en ${faltan} año${faltan > 1 ? "s" : ""}.` };
+  if (!alcanza({ poder: VASALLAJE.anexar })) return { ok: false, motivo: `Te falta ⚖️ poder político: cuesta ${VASALLAJE.anexar} y tenés ${Math.floor(estado.rec.poder)}.` };
+  return { ok: true };
+}
+
+// El vasallo pasa a ser parte de Roma, como si lo hubieras conquistado (pero sin pelear)
+function anexar(id) {
+  if (!puedeAnexar(id).ok) return false;
+  pagar({ poder: VASALLAJE.anexar });
+  const e = estado.enemigos[id];
+  const datos = ENEMIGOS[id];
+  e.vivo = false;
+  e.vasallo = null;
+  e.proximo = null;
+  const zonas = zonasDe(id);
+  const mapas = heredarMapas(id);
+  estado.duenos = estado.duenos.map((d) => (d === id ? "roma" : d));
+  revelarTerritorio();
+  sumarCiudadesDelPueblo(id);
+  anotar(`🦅 Roma anexa el reino vasallo de ${datos.ciudad}: sus ${zonas} zonas pasan a ser tuyas, te pagan el tributo completo y ya podés construir en ${datos.ciudad}.${mapas}${cambiarApoyo(APOYO.sucesos.zona)}`, "bien");
+  revisarFin();
   return true;
 }
 
@@ -808,9 +875,11 @@ function balance() {
   if (tenesRuta()) b.oro += RUTAS_COMERCIALES.oro;
   // Tributos de pueblos conquistados
   for (const id in estado.enemigos) {
-    if (estado.enemigos[id].vivo) continue;
+    // (los vasallos pagan solo una parte)
+    const parte = !estado.enemigos[id].vivo ? 1 : esVasallo(id) ? VASALLAJE.tributo : 0;
+    if (!parte) continue;
     const t = ENEMIGOS[id].tributo;
-    for (const r in t) b[r] += t[r] * (1 + efecto("tributo"));
+    for (const r in t) b[r] += t[r] * parte * (1 + efecto("tributo"));
   }
   // Lo que come la gente: medio por habitante, uno por soldado
   b.comida -= Math.ceil(estado.habitantes / 2) + soldados();
@@ -1382,12 +1451,12 @@ function defenderse(id) {
 function fronterasPueblos() {
   const f = {};
   estado.duenos.forEach((b, i) => {
-    if (!b || b === "roma" || !estado.enemigos[b] || !estado.enemigos[b].vivo || ENEMIGOS[b].independiente) return;
+    if (!b || b === "roma" || !estado.enemigos[b] || !estado.enemigos[b].vivo || estado.enemigos[b].vasallo || ENEMIGOS[b].independiente) return;
     const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
     if (lugarEn(x, y) === b || ciudadPuebloEn(x, y)) return;   // las ciudades no se pueden tomar
     for (const c of vecinas(x, y)) {
       const a = duenoDe(c.x, c.y);
-      if (!a || a === "roma" || a === b || !estado.enemigos[a] || !estado.enemigos[a].vivo || ENEMIGOS[a].independiente) continue;
+      if (!a || a === "roma" || a === b || !estado.enemigos[a] || !estado.enemigos[a].vivo || estado.enemigos[a].vasallo || ENEMIGOS[a].independiente) continue;
       f[a] = f[a] || {};
       f[a][b] = f[a][b] || [];
       if (!f[a][b].includes(i)) f[a][b].push(i);
@@ -1607,6 +1676,7 @@ function terminarTurno() {
     if (!e.vivo) continue;
     const datos = ENEMIGOS[id];
     e.fuerza += datos.crece;
+    if (e.vasallo) continue;   // los vasallos no atacan a Roma
     if (e.marcha && estado.turno >= e.marcha.llega) {
       defenderse(id);
       if (estado.terminado) break;

@@ -386,7 +386,8 @@ function panelEjercito() {
 function panelVecinos() {
   const cansados = soldados() - soldadosListos();
   let html = cansados ? `<p class="ayuda">😴 ${cansados} soldado${cansados > 1 ? "s" : ""} ya pelearon este año y descansan. ${soldadosListos() ? `Te quedan ${soldadosListos()} listos para atacar.` : "El año que viene vuelven a estar listos."}</p>` : "";
-  html += `<p class="ayuda">Cada pueblo tiene su territorio en el 🗺️ Mapa. Declarale la guerra y después tocá en el mapa una zona suya pegada a la tuya para atacarla. Si tomás su capital, se rinde entero. Cada pueblo tiene además otras ciudades: si le tomás más de la mitad, firmar la paz te sale mucho más barato. Las ciudades 🛡️ independientes no son de ningún pueblo y nunca atacan primero.</p>`;
+  html += `<p class="ayuda">Cada pueblo tiene su territorio en el 🗺️ Mapa. Declarale la guerra y después tocá en el mapa una zona suya pegada a la tuya para atacarla. Si tomás su capital, se rinde entero. Cada pueblo tiene además otras ciudades: si le tomás más de la mitad, firmar la paz te sale mucho más barato. Las ciudades 🛡️ independientes no son de ningún pueblo y nunca atacan primero.</p>
+    <p class="ayuda">👑 Si tu ejército es ${VASALLAJE.veces} veces más fuerte que el de un pueblo (o en la guerra ya le tomaste más de la mitad de sus ciudades), podés hacerlo tu <b>reino vasallo</b> sin pelear: conserva su rey y sus tierras, te paga parte del tributo y no te ataca más. Después de ${VASALLAJE.anexarTras} años lo podés anexar.</p>`;
   const conocidos = Object.keys(ENEMIGOS).filter(descubierto);
   const ocultos = Object.keys(ENEMIGOS).length - conocidos.length;
   html += `${barraFiltro("Buscar pueblo o ciudad…")}<div class="lista" data-filtrable>
@@ -412,6 +413,26 @@ function textoPaz(id) {
   return `La paz cuesta ${PAZ.costo} ⚖️. Si le tomás ${faltan} ciudad${faltan > 1 ? "es" : ""} más (más de la mitad), baja a ${PAZ.costoGanando} ⚖️.`;
 }
 
+// ----- Reinos vasallos -----
+const textoTributo = (id, parte = 1) => Object.entries(ENEMIGOS[id].tributo).map(([r, v]) => `+${Math.floor(v * parte * (1 + efecto("tributo")))} ${RECURSOS[r].icono}`).join(" ");
+
+function textoVasallo(id) {
+  return `👑 Reino vasallo de Roma desde hace ${aniosVasallo(id)} año${aniosVasallo(id) === 1 ? "" : "s"}: conserva su rey y sus tierras,
+    te paga ${textoTributo(id, VASALLAJE.tributo)} por año (el ${Math.round(VASALLAJE.tributo * 100)}% del tributo) y no te ataca. Roma lo protege: los otros pueblos no lo invaden.
+    <br><small>Para ganar la partida o pasar al Imperio no cuenta como conquistado: tenés que anexarlo (cuesta ${VASALLAJE.anexar} ⚖️).</small>
+    ${puedeAnexar(id).ok ? "" : `<br><small class="motivo">${puedeAnexar(id).motivo}</small>`}`;
+}
+
+// Botón "Pedir vasallaje" o, si ya es vasallo, "Anexar"
+function botonVasallaje(id) {
+  if (esVasallo(id)) {
+    const p = puedeAnexar(id);
+    return `<button data-accion="anexar" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? `Sus tierras pasan a ser de Roma, como si lo conquistaras, y te paga el tributo completo.` : p.motivo}">🦅 Anexar: ${VASALLAJE.anexar} ⚖️</button>`;
+  }
+  const p = puedeVasallaje(id);
+  return `<button data-accion="vasallo" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? "Se someten a Roma sin pelear: conservan su rey y sus tierras, te pagan la mitad del tributo y no te atacan más." : p.motivo}">👑 Vasallo: ${VASALLAJE.costo} ⚖️</button>`;
+}
+
 // Ficha de un pueblo (se usa en la pestaña Vecinos y en el mapa)
 function tarjetaEnemigo(id) {
   const d = ENEMIGOS[id];
@@ -425,6 +446,12 @@ function tarjetaEnemigo(id) {
     return `<div class="item hecha" data-ok="0" ${busca}><div class="item-icono">🦅</div><div class="item-texto"><b>${d.nombre}</b> – conquistados<br><small>Te pagan ${trib} por año.</small></div>
       ${col ? `<button data-accion="ver-ciudad" data-ciudad="${col}">🏛️ Ver ${d.ciudad}</button>` : ""}</div>`;
   }
+  if (e.vasallo) {
+    return `<div class="item hecha" data-ok="0" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
+        <b>${muestra} ${d.nombre}</b> <small>· capital: ${d.ciudad} · ${zonasDe(id)} zonas</small><br>
+        <small>${textoVasallo(id)}</small></div>
+      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}</div></div>`;
+  }
   let estadoTexto;
   if (e.marcha) estadoTexto = `<span class="motivo">⚠️ Su ejército marcha hacia ${nombreObjetivo(e.marcha)}: ¡sus zonas quedaron poco defendidas!</span>`;
   else if (e.guerra) estadoTexto = `<small class="mal">⚔️ En guerra con Roma.${e.proximo ? ` Próximo ataque: en unos ${Math.max(1, e.proximo - estado.turno)} años.` : ""}</small>`;
@@ -434,8 +461,8 @@ function tarjetaEnemigo(id) {
   const ciudadesTexto = d.independiente ? "" : `<small>🏰 Ciudades: ${[d.ciudad, ...ciudadesExtra(id).map((c) => c.nombre)].join(", ")}${tomadas ? ` · ya le tomaste ${tomadas} de ${totalCiudades(id)}` : ""}</small><br>`;
   const pd = puedeDeclararGuerra(id);
   const boton = e.guerra
-    ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}</div>`
-    : `<button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra</button>`;
+    ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}${d.independiente ? "" : botonVasallaje(id)}</div>`
+    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra</button>${d.independiente ? "" : botonVasallaje(id)}</div>`;
   // "Disponible" = estás en guerra con él o le podés declarar la guerra
   const ok = !estado.terminado && (e.guerra || pd.ok);
   return `
@@ -564,7 +591,7 @@ function dibujarMapa() {
     const d = ENEMIGOS[id];
     if (!vista(d.x, d.y)) continue;
     const vivo = estado.enemigos[id].vivo;
-    capa.lugares.push({ x: d.x, y: d.y, icono: ICONOS_CIUDAD[!vivo ? "conquistada" : d.independiente ? "independiente" : "enemiga"], nombre: d.ciudad, mio: !vivo, capital: vivo && !d.independiente });
+    capa.lugares.push({ x: d.x, y: d.y, icono: ICONOS_CIUDAD[!vivo ? "conquistada" : d.independiente ? "independiente" : "enemiga"], nombre: (esVasallo(id) ? "👑 " : "") + d.ciudad, mio: !vivo, vasallo: esVasallo(id), capital: vivo && !d.independiente });
   }
   for (const id in ENEMIGOS) {
     for (const c of ciudadesExtra(id)) {
@@ -848,7 +875,7 @@ function pintarMapa() {
     ctx.font = "bold 11px sans-serif";
     const tw = ctx.measureText(l.nombre).width + 8;
     const ty = cy + tam / 2 + 8;
-    ctx.fillStyle = l.ruta ? "#8a5a14" : l.mio ? "#22783a" : "#b02a2a";
+    ctx.fillStyle = l.ruta ? "#8a5a14" : l.vasallo ? "#b8860b" : l.mio ? "#22783a" : "#b02a2a";
     ctx.beginPath();
     ctx.roundRect ? ctx.roundRect(cx - tw / 2, ty - 7, tw, 14, 4) : ctx.rect(cx - tw / 2, ty - 7, tw, 14);
     ctx.fill();
@@ -1171,6 +1198,10 @@ function infoZona() {
     ? `Si la tomás, ${pueblo(dueno)} se ${verbo(dueno, "rinden", "rinde")} y <b>todo su territorio</b> pasa a ser tuyo, con todas sus ciudades.`
     : otra ? `La defiende la mitad de su ejército con parte de sus murallas. Si la tomás, pasa a ser tuya <b>con las zonas de alrededor</b>, te llevás botín y podés construir en ella.${esPuertaRuta(x, y) ? `<br>🐫 Acá empieza la ${RUTAS_COMERCIALES.nombre}: si es tuya, las caravanas te dejan <b>+${RUTAS_COMERCIALES.oro} 💰 por año</b>.` : ""}<br><small>Ya le tomaste ${ciudadesTomadas(dueno)} de sus ${totalCiudades(dueno)} ciudades. ${textoPaz(dueno)}</small>`
     : `La defiende parte de su ejército${bonus ? ` (${ter.nombre.toLowerCase()}: +${bonus * 100}% de defensa)` : ""}. Si la ganás, pasa a ser tuya y te llevás algo de botín.`;
+  if (esVasallo(dueno)) {
+    return `<h3>${titulo.replace(`capital de ${pueblo(dueno)}`, "reino vasallo de Roma")}</h3>
+      <p>${textoVasallo(dueno)}</p>${botonVasallaje(dueno)}`;
+  }
   const enGuerra = estado.enemigos[dueno].guerra;
   const pd = puedeDeclararGuerra(dueno);
   return `<h3>${titulo}</h3>
@@ -1181,7 +1212,8 @@ function infoZona() {
          ${botonPaz(dueno)}`
       : `<p class="ayuda">Estás en paz con ellos. Para atacar, primero declarales la guerra.</p>
          ${pd.ok ? "" : `<p class="motivo"><small>${pd.motivo}</small></p>`}
-         <button data-accion="guerra" data-enemigo="${dueno}" ${estado.terminado || !pd.ok ? "disabled" : ""}>⚔️ Declarar guerra</button>`}`;
+         <button data-accion="guerra" data-enemigo="${dueno}" ${estado.terminado || !pd.ok ? "disabled" : ""}>⚔️ Declarar guerra</button>`}
+    ${d.independiente ? "" : botonVasallaje(dueno)}`;
 }
 
 // ---------- Árbol de tecnologías ----------
@@ -1629,6 +1661,8 @@ document.addEventListener("click", (ev) => {
     case "ocupar": if (casillaElegida) ocupar(casillaElegida.x, casillaElegida.y); break;
     case "guerra": declararGuerra(d.enemigo); break;
     case "paz": firmarPaz(d.enemigo); break;
+    case "vasallo": hacerVasallo(d.enemigo); break;
+    case "anexar": anexar(d.enemigo); break;
     case "ver-mapa": {
       const e = ENEMIGOS[d.enemigo];
       casillaElegida = { x: e.x, y: e.y };

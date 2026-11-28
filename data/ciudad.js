@@ -610,6 +610,18 @@ const CIUDADES_PUEBLO = { defensa: 0.5, poder: 20, botin: 0.4, perdida: 0.25 };
 //   tregua:       años en que ninguno de los dos puede volver a declarar la guerra
 const PAZ = { costo: 40, costoGanando: 12, tregua: 10 };
 
+// Reinos vasallos: un pueblo que se somete a Roma sin perder su rey ni sus tierras.
+// Acepta si tu ejército es mucho más fuerte que el suyo, o si estás en guerra y ya le tomaste más de la mitad de sus ciudades.
+//   costo:       poder político que cuesta convencerlos
+//   veces:       tu ejército tiene que ser al menos esta cantidad de veces más fuerte que el suyo
+//   tributo:     parte del tributo normal que pagan por año (0.5 = la mitad)
+//   anexar:      poder político que cuesta anexarlo (sus tierras pasan a ser de Roma, como si lo conquistaras)
+//   anexarTras:  años que tiene que ser vasallo antes de poder anexarlo
+//   fama:        fama que ganás cuando un pueblo se hace tu vasallo
+// Los vasallos no atacan a Roma ni pelean con otros pueblos (Roma los protege).
+// Para ganar la partida o pasar al Imperio no cuentan como conquistados: hay que anexarlos.
+const VASALLAJE = { costo: 25, veces: 2, tributo: 0.5, anexar: 40, anexarTras: 5, fama: 5 };
+
 // Niveles de las ciudades: subir de nivel agranda la ciudad (más terrenos para construir).
 // Todas las ciudades pueden tener todo lo que tiene Roma (también su propio Cuartel, Muralla, etc.),
 // pero Roma empieza más grande y llega más lejos.
