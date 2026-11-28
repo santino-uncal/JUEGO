@@ -1229,6 +1229,7 @@ const anticuada = (tipo) => !!(UNIDADES[tipo].vieja && tiene(UNIDADES[tipo].viej
 
 function puedeEntrenar(tipo, n = 1) {
   const u = UNIDADES[tipo];
+  if (u.regalo) return { ok: false, motivo: `No se entrena: cada ${GRANDES_GENERALES.cada} años llega uno solo.` };
   if (anticuada(tipo)) return { ok: false, motivo: `Ya no se entrenan: con ${TECNOLOGIAS[u.vieja].icono} ${TECNOLOGIAS[u.vieja].nombre} quedaron anticuados. Los que ya tenés siguen peleando.` };
   if (u.requiere && !tiene(u.requiere)) return { ok: false, motivo: `Necesitás ${TECNOLOGIAS[u.requiere].nombre}.` };
   if (u.maximo && (estado.ejercito[tipo] || 0) + n > u.maximo) return { ok: false, motivo: `Podés tener ${u.maximo === 1 ? "uno solo" : "hasta " + u.maximo}.` };
@@ -1318,6 +1319,7 @@ function choque(poderA, poderB) {
 function aplicarBajas(grupo, fraccion) {
   let muertos = 0;
   for (const u in grupo) {
+    if (UNIDADES[u] && UNIDADES[u].regalo) continue;   // los grandes generales no mueren en batalla
     const m = Math.min(grupo[u], redondeoAzar(grupo[u] * fraccion));
     grupo[u] -= m;
     muertos += m;
@@ -1334,11 +1336,59 @@ const marchasQuedan = () => Math.max(0, MARCHA_FORZADA.maximo - marchasHechas())
 const totalEnvio = (envio) => Object.values(envio).reduce((s, n) => s + (n || 0), 0);
 const costoMarcha = (envio) => ({ comida: totalEnvio(envio) * MARCHA_FORZADA.comida });
 
+// ¿Va algún general (común o gran general) en este grupo?
+const conGeneral = (envio) => (envio.general || 0) > 0 || (envio.granGeneral || 0) > 0;
+const conGranGeneral = (envio) => (envio.granGeneral || 0) > 0;
+// Primer año en que se puede volver a hacer marcha forzada (después de descansar)
+function anioProximaMarcha(gran) {
+  if (estado.ultimaMarcha === undefined || estado.ultimaMarcha === null) return 0;
+  return estado.ultimaMarcha + (gran ? MARCHA_FORZADA.descansoGran : MARCHA_FORZADA.descanso) + 1;
+}
+// ¿Este año ya se marchó? (entonces se pueden seguir haciendo hasta el máximo del año)
+const marchoEsteAnio = () => estado.ultimaMarcha === estado.turno;
+
+// Todo menos la comida: general, descanso y máximo por año
+function marchaDisponible(envio) {
+  if (!conGeneral(envio)) return { ok: false, motivo: "Solo se puede si un ⭐ General o un 🌟 Gran general va en el ataque." };
+  if (marchoEsteAnio()) {
+    if (!marchasQuedan()) return { ok: false, motivo: `Ya hiciste ${MARCHA_FORZADA.maximo} marchas forzadas este año.` };
+    return { ok: true };
+  }
+  const anio = anioProximaMarcha(conGranGeneral(envio));
+  if (estado.turno < anio) {
+    let motivo = `La tropa descansa de la última marcha forzada: podés volver a hacerla en el año ${anio}.`;
+    if (!conGranGeneral(envio) && estado.turno >= anioProximaMarcha(true)) motivo += " Con un 🌟 Gran general al frente, ya podrías.";
+    return { ok: false, motivo };
+  }
+  return { ok: true };
+}
+
 function puedeMarchaForzada(envio) {
-  if (!UNIDADES.general || !(envio.general > 0)) return { ok: false, motivo: "Solo se puede si el ⭐ General va en el ataque." };
-  if (!marchasQuedan()) return { ok: false, motivo: `Ya hiciste ${MARCHA_FORZADA.maximo} marchas forzadas este año.` };
+  const d = marchaDisponible(envio);
+  if (!d.ok) return d;
   if (!alcanza(costoMarcha(envio))) return { ok: false, motivo: `Te falta comida: la marcha cuesta ${costoMarcha(envio).comida} 🌾.` };
   return { ok: true };
+}
+
+function anotarMarcha() {
+  estado.marchas = marchasHechas() + 1;
+  estado.ultimaMarcha = estado.turno;
+}
+
+// ---------- Grandes generales ----------
+// Con la tecnología del General, cada tantos años llega un general famoso.
+const grandesGenerales = () => estado.grandes || [];
+
+function llegaGranGeneral() {
+  if (!UNIDADES.granGeneral || !tiene("general")) return;
+  if (!estado.proximoGran) { estado.proximoGran = estado.turno + GRANDES_GENERALES.cada; return; }
+  if (estado.turno < estado.proximoGran) return;
+  estado.proximoGran = estado.turno + GRANDES_GENERALES.cada;
+  const nombre = GRANDES_GENERALES.nombres[grandesGenerales().length];
+  if (!nombre) return;
+  estado.grandes = [...grandesGenerales(), nombre];
+  estado.ejercito.granGeneral = (estado.ejercito.granGeneral || 0) + 1;
+  anotar(`🌟 ¡${nombre} se pone al frente de tus legiones! Es un gran general: el ejército pelea mejor y, con él, las marchas forzadas se pueden hacer un año sí y otro no.`, "bien");
 }
 
 function atacarZona(x, y, envio, forzada = false) {
@@ -1362,7 +1412,7 @@ function atacarZona(x, y, envio, forzada = false) {
   if (naves > barcosListos()) return null;
   // Marcha forzada: el general tiene que ir, cuesta comida y pelean un poco cansados
   if (forzada && !puedeMarchaForzada(grupo).ok) forzada = false;
-  if (forzada) { pagar(costoMarcha(grupo)); estado.marchas = marchasHechas() + 1; }
+  if (forzada) { pagar(costoMarcha(grupo)); anotarMarcha(); }
   estado.barcosUsados = (estado.barcosUsados || 0) + naves;
 
   for (const u in grupo) estado.ejercito[u] -= grupo[u];
@@ -1540,10 +1590,10 @@ function avanzarRumbo() {
     const d = duenoDe(x, y);
     if (!d) {
       // Tierra de nadie: se ocupa sin pelear (un paso por año, o más con marcha forzada del General)
-      if (pasos > 0 && !(listos("general") > 0 && marchasQuedan())) return;
+      if (pasos > 0 && !marchaDisponible({ general: listos("general"), granGeneral: listos("granGeneral") }).ok) return;
       const p = puedeOcupar(x, y);
       if (!p.ok) { anotar(`🎯 Tus tropas se frenan: ${p.motivo}`); return; }
-      if (pasos > 0) estado.marchas = marchasHechas() + 1;
+      if (pasos > 0) anotarMarcha();
       ocupar(x, y);
       pasos++;
       continue;
@@ -1810,9 +1860,9 @@ function terminarTurno() {
     estado.rec.comida = 0;
     const enojo = cambiarApoyo(APOYO.sucesos.hambre);
     if (soldados() > 0) {
-      const tipos = Object.keys(estado.ejercito).filter((u) => estado.ejercito[u] > 0);
-      estado.ejercito[tipos[0]]--;
-      anotar(`🍂 ¡No hay comida! Un soldado deserta.${enojo}`, "mal");
+      const tipos = Object.keys(estado.ejercito).filter((u) => estado.ejercito[u] > 0 && !(UNIDADES[u] && UNIDADES[u].regalo));
+      if (tipos.length) { estado.ejercito[tipos[0]]--; anotar(`🍂 ¡No hay comida! Un soldado deserta.${enojo}`, "mal"); }
+      else anotar(`🍂 ¡No hay comida! El ejército pasa hambre.${enojo}`, "mal");
     } else if (estado.habitantes > 1) {
       estado.habitantes--;
       anotar(`🍂 ¡No hay comida! Un habitante se va de Roma.${enojo}`, "mal");
@@ -1875,6 +1925,7 @@ function terminarTurno() {
   if (revisarFin()) return;
 
   anotar(`— Año ${estado.turno} de tu reinado —`, "turno");
+  llegaGranGeneral();
   if (apoyo() <= APOYO.aviso)
     anotar(`😡 ¡El pueblo está furioso! Si el apoyo baja a ${APOYO.derrocado}, se rebelan y te echan del trono.`, "mal");
 

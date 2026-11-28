@@ -256,9 +256,20 @@ const UNIDADES = {
   auxiliares:  { nombre: "Auxiliares",  icono: "🔰", ataque: 5, defensa: 5, costo: { oro: 16, comida: 8 },              edificio: "cuartel",  requiere: "auxiliares",
                  desc: "Soldados de los pueblos conquistados. Más baratos que los legionarios." },
   general:     { nombre: "General",     icono: "⭐", ataque: 3, defensa: 3, costo: { oro: 40, comida: 10 },            edificio: "cuartel",  requiere: "general", maximo: 1,
-                 desc: "Si va a la batalla, todo el ejército pelea mejor en llanura (+20%), bosque (+20%) y montaña (+25%). Además permite hacer marchas forzadas: si ganan, siguen avanzando ese mismo año.",
+                 desc: "Si va a la batalla, todo el ejército pelea mejor en llanura (+20%), bosque (+20%) y montaña (+25%). Además permite hacer marchas forzadas: si ganan, siguen avanzando ese mismo año. Después la tropa descansa 2 años antes de poder volver a hacerlas.",
                  // bonus para todo el ejército según el terreno donde se pelea (0.2 = +20%). Letras: ver MAPA.terrenos
                  bonusTerreno: { ".": 0.2, "f": 0.2, "m": 0.25 } },
+  // No se entrena: llega solo cada tantos años (ver GRANDES_GENERALES). regalo: no se entrena ni muere en batalla.
+  granGeneral: { nombre: "Gran general", icono: "🌟", ataque: 5, defensa: 5, costo: {}, regalo: true,
+                 desc: "Un general famoso de Roma. Todo el ejército pelea mejor en llanura (+30%), bosque (+30%) y montaña (+35%). Con él al frente, las marchas forzadas descansan menos: se pueden hacer un año sí y otro no. Nunca muere en batalla.",
+                 bonusTerreno: { ".": 0.3, "f": 0.3, "m": 0.35 } },
+};
+
+// Grandes generales: cuando tenés la tecnología del General, cada `cada` años llega uno (gratis).
+// Llegan en el orden de la lista; cuando se termina, no llegan más.
+const GRANDES_GENERALES = {
+  cada: 7,
+  nombres: ["Escipión", "Cayo Mario", "Sila", "Pompeyo", "Julio César", "Marco Antonio", "Agripa", "Germánico", "Vespasiano", "Trajano"],
 };
 
 // Barcos: se construyen en el Puerto y llevan soldados para atacar zonas a las que solo se llega por mar.
@@ -627,7 +638,10 @@ const PAZ = { costo: 40, costoGanando: 12, tregua: 10 };
 //   maximo:     cuántas marchas forzadas se pueden hacer por año (= cuántas zonas más podés avanzar)
 //   comida:     comida que cuesta por cada soldado que marcha
 //   cansancio:  cuánto peor pelean por el cansancio (0.1 = -10%)
-const MARCHA_FORZADA = { maximo: 2, comida: 2, cansancio: 0.1 };
+//   descanso:   años que la tropa descansa después de un año con marchas forzadas
+//               (2 = si marchaste en el año 10, la próxima puede ser en el año 13)
+//   descansoGran: lo mismo si va un 🌟 Gran general (1 = un año sí y otro no: 10, 12, 14…)
+const MARCHA_FORZADA = { maximo: 2, comida: 2, cansancio: 0.1, descanso: 2, descansoGran: 1 };
 
 const VASALLAJE = { costo: 25, veces: 2, tributo: 0.5, anexar: 40, anexarTras: 5, fama: 5 };
 

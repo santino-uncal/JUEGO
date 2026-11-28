@@ -351,6 +351,20 @@ function panelEjercito() {
   for (const tipo in UNIDADES) {
     const u = UNIDADES[tipo];
     if (anticuada(tipo) && !estado.ejercito[tipo]) continue;   // anticuada y sin soldados: ya no se muestra
+    if (u.regalo) {
+      // Grandes generales: no se entrenan, llegan solos. Se muestran solo si tenés alguno.
+      if (!estado.ejercito[tipo]) continue;
+      html += `
+      <div class="item" data-ok="0" data-busca="${escaparAtributo(normalizar(u.nombre + " " + grandesGenerales().join(" ") + " " + u.desc))}">
+        <div class="item-icono">${u.icono}</div>
+        <div class="item-texto">
+          <b>${estado.ejercito[tipo] > 1 ? "Grandes generales" : u.nombre}</b> <span class="cantidad">× ${estado.ejercito[tipo]}</span>${listos(tipo) < estado.ejercito[tipo] ? ` <small>(${estado.ejercito[tipo] - listos(tipo)} descansando)</small>` : ""}<br>
+          <small>${grandesGenerales().join(", ")}</small><br>
+          <small>⚔️ Ataque ${u.ataque} · 🛡️ Defensa ${u.defensa} · ${u.desc}</small>
+        </div>
+      </div>`;
+      continue;
+    }
     const p1 = puedeEntrenar(tipo, 1);
     const p5 = puedeEntrenar(tipo, 5);
     const bloqueado = (u.requiere && !tiene(u.requiere)) || anticuada(tipo);
@@ -1627,10 +1641,10 @@ function prepararAtaque(x, y) {
     ${porMar(x, y) ? `<p>${BARCOS.icono} <b>Por mar:</b> tenés ${barcosListos()} barco${barcosListos() === 1 ? "" : "s"} listo${barcosListos() === 1 ? "" : "s"}, que llevan hasta <b>${barcosListos() * BARCOS.lleva}</b> soldados.</p>` : ""}
     ${costera(x, y) && flotaLista() ? `<p>${BARCOS_GUERRA.icono} <b>Desde el mar</b> te acompañan ${flotaLista()} ${(flotaLista() === 1 ? BARCOS_GUERRA.nombre : BARCOS_GUERRA.plural).toLowerCase()}: suman <b>${Math.round(ataqueNaval(x, y))}</b> de ataque.</p>` : ""}
     ${filas}
-    ${UNIDADES.general && listos("general") ? `<label class="fila-envio" title="Si ganan, no descansan y pueden seguir avanzando este año. Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.">
-      <span>🥾 <b>Marcha forzada</b> <small>(te quedan ${marchasQuedan()} este año)</small></span>
-      <input type="checkbox" id="marcha-forzada" ${marchasQuedan() ? "" : "disabled"}></label>
-      <p class="ayuda"><small>Con el ⭐ General al frente, si ganan no descansan: pueden seguir avanzando ${MARCHA_FORZADA.maximo} zonas más por año. Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.</small></p>` : ""}
+    ${listos("general") || listos("granGeneral") ? `<label class="fila-envio" title="Si ganan, no descansan y pueden seguir avanzando este año. Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.">
+      <span>🥾 <b>Marcha forzada</b> <small>(${textoMarchas()})</small></span>
+      <input type="checkbox" id="marcha-forzada"></label>
+      <p class="ayuda"><small>Con un ⭐ General al frente, si ganan no descansan: pueden seguir avanzando hasta ${MARCHA_FORZADA.maximo} zonas más ese año. Después la tropa descansa ${MARCHA_FORZADA.descanso} años antes de volver a hacerlo (con un 🌟 Gran general, ${MARCHA_FORZADA.descansoGran === 1 ? "un año sí y otro no" : MARCHA_FORZADA.descansoGran + " años"}). Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.</small></p>` : ""}
     <p id="comparacion"></p>
     <div class="fila centrado">
       <button data-accion="atacar" data-x="${x}" data-y="${y}">⚔️ ¡A la carga!</button>
@@ -1638,6 +1652,15 @@ function prepararAtaque(x, y) {
     </div>`);
   actualizarComparacion(x, y);
   document.querySelectorAll("[data-envio], #marcha-forzada").forEach((inp) => inp.addEventListener("input", () => actualizarComparacion(x, y)));
+}
+
+// Texto corto de cuándo se puede hacer la marcha forzada
+function textoMarchas() {
+  if (marchoEsteAnio()) return marchasQuedan() ? `te quedan ${marchasQuedan()} este año` : "ya no te quedan este año";
+  const comun = anioProximaMarcha(false), gran = anioProximaMarcha(true);
+  if (estado.turno >= comun) return "lista para usar";
+  if (listos("granGeneral") && estado.turno >= gran) return `lista solo si va el 🌟 Gran general; sin él, desde el año ${comun}`;
+  return `la tropa descansa: lista en el año ${listos("granGeneral") ? gran : comun}`;
 }
 
 // ¿Está tildada la marcha forzada en la ventana de ataque?
