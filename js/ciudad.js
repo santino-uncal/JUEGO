@@ -1504,14 +1504,21 @@ function prepararAtaque(x, y) {
     ${porMar(x, y) ? `<p>${BARCOS.icono} <b>Por mar:</b> tenés ${barcosListos()} barco${barcosListos() === 1 ? "" : "s"} listo${barcosListos() === 1 ? "" : "s"}, que llevan hasta <b>${barcosListos() * BARCOS.lleva}</b> soldados.</p>` : ""}
     ${costera(x, y) && flotaLista() ? `<p>${BARCOS_GUERRA.icono} <b>Desde el mar</b> te acompañan ${flotaLista()} ${(flotaLista() === 1 ? BARCOS_GUERRA.nombre : BARCOS_GUERRA.plural).toLowerCase()}: suman <b>${Math.round(ataqueNaval(x, y))}</b> de ataque.</p>` : ""}
     ${filas}
+    ${UNIDADES.general && listos("general") ? `<label class="fila-envio" title="Si ganan, no descansan y pueden seguir avanzando este año. Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.">
+      <span>🥾 <b>Marcha forzada</b> <small>(te quedan ${marchasQuedan()} este año)</small></span>
+      <input type="checkbox" id="marcha-forzada" ${marchasQuedan() ? "" : "disabled"}></label>
+      <p class="ayuda"><small>Con el ⭐ General al frente, si ganan no descansan: pueden seguir avanzando ${MARCHA_FORZADA.maximo} zonas más por año. Cuesta ${MARCHA_FORZADA.comida} 🌾 por soldado y pelean ${MARCHA_FORZADA.cansancio * 100}% peor por el cansancio.</small></p>` : ""}
     <p id="comparacion"></p>
     <div class="fila centrado">
       <button data-accion="atacar" data-x="${x}" data-y="${y}">⚔️ ¡A la carga!</button>
       <button data-accion="cerrar" class="claro">Cancelar</button>
     </div>`);
   actualizarComparacion(x, y);
-  document.querySelectorAll("[data-envio]").forEach((inp) => inp.addEventListener("input", () => actualizarComparacion(x, y)));
+  document.querySelectorAll("[data-envio], #marcha-forzada").forEach((inp) => inp.addEventListener("input", () => actualizarComparacion(x, y)));
 }
+
+// ¿Está tildada la marcha forzada en la ventana de ataque?
+const marchaTildada = () => !!($("marcha-forzada") && $("marcha-forzada").checked);
 
 function leerEnvio() {
   const envio = {};
@@ -1523,7 +1530,9 @@ function leerEnvio() {
 
 function actualizarComparacion(x, y) {
   const envio = leerEnvio();
-  const mio = poderAtaque(envio, x, y);
+  const forzada = marchaTildada();
+  const pm = forzada ? puedeMarchaForzada(envio) : { ok: true };
+  const mio = poderAtaque(envio, x, y) * (forzada && pm.ok ? 1 - MARCHA_FORZADA.cansancio : 1);
   const suyo = defensaZona(x, y, envio.catapulta || 0);
   let consejo;
   if (mio > suyo * 1.3) consejo = `<span class="bien">Tenés clara ventaja.</span>`;
@@ -1533,8 +1542,9 @@ function actualizarComparacion(x, y) {
   for (const u in envio) total += envio[u];
   const lugar = porMar(x, y) ? barcosListos() * BARCOS.lleva : Infinity;
   if (total > lugar) consejo = `<span class="mal">No entran en los barcos: podés mandar hasta ${lugar} soldados.</span>`;
+  if (forzada) consejo += pm.ok ? `<br>🥾 La marcha forzada cuesta ${costoMarcha(envio).comida} 🌾.` : `<br><span class="mal">🥾 ${pm.motivo}</span>`;
   const boton = document.querySelector('#modal [data-accion="atacar"]');
-  if (boton) boton.disabled = total === 0 || total > lugar;
+  if (boton) boton.disabled = total === 0 || total > lugar || (forzada && !pm.ok);
   $("comparacion").innerHTML = `Tu ataque: <b>${Math.round(mio)}</b> contra su defensa: <b>~${estimar(suyo)}</b>${porMar(x, y) ? ` · ${BARCOS.icono} usás ${Math.ceil(total / BARCOS.lleva)}` : ""}<br>${consejo}`;
 }
 
@@ -1711,7 +1721,7 @@ document.addEventListener("click", (ev) => {
     case "gobierno": hacerAccion(d.id); break;
     case "preparar": if (casillaElegida) prepararAtaque(casillaElegida.x, casillaElegida.y); return;
     case "atacar": {
-      const r = atacarZona(+d.x, +d.y, leerEnvio());
+      const r = atacarZona(+d.x, +d.y, leerEnvio(), marchaTildada());
       revisarFin();
       cerrarModal();
       if (r && !estado.terminado) {

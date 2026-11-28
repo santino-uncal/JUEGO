@@ -1304,8 +1304,23 @@ function aplicarBajas(grupo, fraccion) {
 
 // El jugador ataca una zona de otro pueblo. envio = { lanceros: 3, ... }
 // Si es la capital y gana, el pueblo entero se rinde y todo su territorio pasa a ser de Roma.
-function atacarZona(x, y, envio) {
+// ---------- Marchas forzadas ----------
+
+const marchasHechas = () => estado.marchas || 0;
+const marchasQuedan = () => Math.max(0, MARCHA_FORZADA.maximo - marchasHechas());
+const totalEnvio = (envio) => Object.values(envio).reduce((s, n) => s + (n || 0), 0);
+const costoMarcha = (envio) => ({ comida: totalEnvio(envio) * MARCHA_FORZADA.comida });
+
+function puedeMarchaForzada(envio) {
+  if (!UNIDADES.general || !(envio.general > 0)) return { ok: false, motivo: "Solo se puede si el ⭐ General va en el ataque." };
+  if (!marchasQuedan()) return { ok: false, motivo: `Ya hiciste ${MARCHA_FORZADA.maximo} marchas forzadas este año.` };
+  if (!alcanza(costoMarcha(envio))) return { ok: false, motivo: `Te falta comida: la marcha cuesta ${costoMarcha(envio).comida} 🌾.` };
+  return { ok: true };
+}
+
+function atacarZona(x, y, envio, forzada = false) {
   if (!puedeAtacarZona(x, y).ok) return null;
+
   const id = duenoDe(x, y);
   const e = estado.enemigos[id];
   const datos = ENEMIGOS[id];
@@ -1322,10 +1337,13 @@ function atacarZona(x, y, envio) {
   // Por mar: hacen falta barcos para todos los que van
   const naves = porMar(x, y) ? Math.ceil(total / BARCOS.lleva) : 0;
   if (naves > barcosListos()) return null;
+  // Marcha forzada: el general tiene que ir, cuesta comida y pelean un poco cansados
+  if (forzada && !puedeMarchaForzada(grupo).ok) forzada = false;
+  if (forzada) { pagar(costoMarcha(grupo)); estado.marchas = marchasHechas() + 1; }
   estado.barcosUsados = (estado.barcosUsados || 0) + naves;
 
   for (const u in grupo) estado.ejercito[u] -= grupo[u];
-  const r = choque(poderAtaque(grupo, x, y), defensaZona(x, y, grupo.catapulta));
+  const r = choque(poderAtaque(grupo, x, y) * (forzada ? 1 - MARCHA_FORZADA.cansancio : 1), defensaZona(x, y, grupo.catapulta));
   // Si es en la costa, van todos los barcos de guerra listos (después descansan hasta el año que viene)
   const deGuerra = costera(x, y) ? flotaLista() : 0;
   estado.flotaUsada = (estado.flotaUsada || 0) + deGuerra;
@@ -1387,14 +1405,17 @@ function atacarZona(x, y, envio) {
     if (hundidasGuerra) { estado.flota -= hundidasGuerra; estado.flotaUsada -= hundidasGuerra; }
     anotar(`💀 Derrota en ${lugar}. Volvieron ${enviados - muertos} de ${enviados} soldados.${hundidos ? ` Se hundieron ${hundidos} ${BARCOS.icono}.` : ""}${hundidasGuerra ? ` Se hundieron ${hundidasGuerra} ${BARCOS_GUERRA.icono}.` : ""}${cambiarApoyo(APOYO.sucesos.derrota)}${cambiarFama(FAMA.sucesos.derrota)}`, "mal");
   }
-  // Los que vuelven quedan cansados hasta el año siguiente; los que se quedaron en casa pueden seguir atacando
+  // Los que vuelven quedan cansados hasta el año siguiente; los que se quedaron en casa pueden seguir atacando.
+  // Con marcha forzada y victoria, no descansan: pueden seguir avanzando este mismo año.
+  const sigue = forzada && r.ganaA;
+  if (sigue) estado.log[0].texto += (` 🥾 ¡Marcha forzada! El general no deja descansar a la tropa: pueden seguir avanzando este año${marchasQuedan() ? ` (te queda${marchasQuedan() > 1 ? "n" : ""} ${marchasQuedan()} marcha${marchasQuedan() > 1 ? "s" : ""} forzada${marchasQuedan() > 1 ? "s" : ""})` : " (era la última marcha forzada del año)"}.`);
   estado.cansadas = estado.cansadas || {};
   for (const u in grupo) {
     estado.ejercito[u] += grupo[u];
-    estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
+    if (!sigue) estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
   }
   revisarFin();
-  return { gano: r.ganaA, enviados, muertos, naves };
+  return { gano: r.ganaA, enviados, muertos, naves, forzada };
 }
 
 const textoRecursos = (rec) => Object.entries(rec).map(([r, v]) => `${v} ${RECURSOS[r].icono}`).join(", ");
@@ -1696,6 +1717,7 @@ function terminarTurno() {
   if (!estado.terminado) guerrasEntrePueblos();
   alianzasPorFama();
   estado.cansadas = {};
+  estado.marchas = 0;
   estado.barcosUsados = 0;
   estado.flotaUsada = 0;
   estado.inmigroEsteTurno = false;
