@@ -327,12 +327,13 @@ function panelEjercito() {
     <p class="ayuda sin-resultados oculto">No hay nada que coincida.</p>`;
   for (const tipo in UNIDADES) {
     const u = UNIDADES[tipo];
+    if (anticuada(tipo) && !estado.ejercito[tipo]) continue;   // anticuada y sin soldados: ya no se muestra
     const p1 = puedeEntrenar(tipo, 1);
     const p5 = puedeEntrenar(tipo, 5);
-    const bloqueado = (u.requiere && !tiene(u.requiere));
+    const bloqueado = (u.requiere && !tiene(u.requiere)) || anticuada(tipo);
     html += `
       <div class="item ${bloqueado ? "bloqueado" : ""}" data-ok="${p1.ok ? 1 : 0}" data-busca="${escaparAtributo(normalizar(u.nombre + " " + (u.desc || "")))}">
-        <div class="item-icono">${bloqueado ? "🔒" : u.icono}</div>
+        <div class="item-icono">${anticuada(tipo) ? u.icono : bloqueado ? "🔒" : u.icono}</div>
         <div class="item-texto">
           <b>${u.nombre}</b> <span class="cantidad">× ${estado.ejercito[tipo]}</span>${listos(tipo) < estado.ejercito[tipo] ? ` <small>(${estado.ejercito[tipo] - listos(tipo)} descansando)</small>` : ""}<br>
           <small>⚔️ Ataque ${u.ataque} · 🛡️ Defensa ${u.defensa}${u.desc ? " · " + u.desc : ""}</small><br>

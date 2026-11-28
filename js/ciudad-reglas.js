@@ -1205,8 +1205,12 @@ function avanzarPeriodo() {
 
 // ---------- Ejército ----------
 
+// Tropa de una época anterior: una tecnología nueva la reemplazó y ya no se entrena
+const anticuada = (tipo) => !!(UNIDADES[tipo].vieja && tiene(UNIDADES[tipo].vieja));
+
 function puedeEntrenar(tipo, n = 1) {
   const u = UNIDADES[tipo];
+  if (anticuada(tipo)) return { ok: false, motivo: `Ya no se entrenan: con ${TECNOLOGIAS[u.vieja].icono} ${TECNOLOGIAS[u.vieja].nombre} quedaron anticuados. Los que ya tenés siguen peleando.` };
   if (u.requiere && !tiene(u.requiere)) return { ok: false, motivo: `Necesitás ${TECNOLOGIAS[u.requiere].nombre}.` };
   if (u.maximo && (estado.ejercito[tipo] || 0) + n > u.maximo) return { ok: false, motivo: `Podés tener ${u.maximo === 1 ? "uno solo" : "hasta " + u.maximo}.` };
   if (cuenta(u.edificio) === 0) return { ok: false, motivo: `Necesitás un ${EDIFICIOS[u.edificio].nombre} terminado.` };

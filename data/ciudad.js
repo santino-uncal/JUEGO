@@ -169,7 +169,7 @@ const TECNOLOGIAS = {
   rutas:       { nombre: "Rutas marítimas", icono: "🚢", periodo: "republica", fila: 1, costo: 140, desc: "Comercio por mar: cada puerto da +3 de oro.", requiere: ["navegacion"],
                  efecto: { mejora: { puerto: { oro: 3 } } } },
   flota:       { nombre: "Flota de guerra", icono: "🛳️", periodo: "republica", fila: 2, costo: 140, desc: "Barcos con espolón y puentes para abordar: desbloquea las Quinquerremes, que pelean en el mar.", requiere: ["navegacion"] },
-  legion:     { nombre: "Legión profesional", icono: "💪", periodo: "republica", fila: 3, costo: 160, desc: "Soldados con sueldo fijo: desbloquea Legionarios y entrenar tropas cuesta 25% menos.", requiere: ["tacticas"],
+  legion:     { nombre: "Legión profesional", icono: "💪", periodo: "republica", fila: 3, costo: 160, desc: "Soldados con sueldo fijo: desbloquea Legionarios y entrenar tropas cuesta 25% menos. Ya no se entrenan milicias, lanceros ni arqueros.", requiere: ["tacticas"],
                  efecto: { descuentoTropas: 0.25 } },
   pretoriana:  { nombre: "Guardia pretoriana", icono: "⚜️", periodo: "republica", fila: 4, costo: 170, desc: "Desbloquea Pretorianos, la élite del ejército.", requiere: ["tacticas"] },
 
@@ -242,10 +242,12 @@ const PERIODOS = [
 
 // Tropas. ataque: fuerza al atacar. defensa: fuerza al defender Roma.
 // Cada soldado ocupa 1 lugar de vivienda y come 1 de comida por año.
+// vieja: tecnología que la deja anticuada. Cuando la tenés, esa tropa ya no se entrena
+//        (los soldados que ya tenías siguen en el ejército).
 const UNIDADES = {
-  milicia:     { nombre: "Milicia",     icono: "🗡️", ataque: 1, defensa: 2, costo: { oro: 8, comida: 5 },               edificio: "cuartel" },
-  lanceros:    { nombre: "Lanceros",    icono: "🔱", ataque: 2, defensa: 4, costo: { oro: 12, madera: 8 },              edificio: "cuartel",  requiere: "bronce" },
-  arqueros:    { nombre: "Arqueros",    icono: "🏹", ataque: 4, defensa: 3, costo: { oro: 15, madera: 12 },             edificio: "cuartel",  requiere: "bronce" },
+  milicia:     { nombre: "Milicia",     icono: "🗡️", ataque: 1, defensa: 2, costo: { oro: 8, comida: 5 },               edificio: "cuartel",  vieja: "legion" },
+  lanceros:    { nombre: "Lanceros",    icono: "🔱", ataque: 2, defensa: 4, costo: { oro: 12, madera: 8 },              edificio: "cuartel",  requiere: "bronce", vieja: "legion" },
+  arqueros:    { nombre: "Arqueros",    icono: "🏹", ataque: 4, defensa: 3, costo: { oro: 15, madera: 12 },             edificio: "cuartel",  requiere: "bronce", vieja: "legion" },
   legionarios: { nombre: "Legionarios", icono: "🛡️", ataque: 6, defensa: 6, costo: { oro: 25, piedra: 8 },              edificio: "herreria", requiere: "legion" },
   caballeria:  { nombre: "Caballería",  icono: "🐎", ataque: 9, defensa: 3, costo: { oro: 35, comida: 15 },             edificio: "establo",  requiere: "equitacion" },
   catapulta:   { nombre: "Catapulta",   icono: "☄️", ataque: 12, defensa: 1, costo: { oro: 45, madera: 25, piedra: 15 }, edificio: "taller",   requiere: "ingenieria",
