@@ -297,6 +297,7 @@ const BARCOS_GUERRA = {
 //   lejano: true si queda fuera del Mediterráneo: no hace falta conquistarlo para ganar la partida
 //   conoce: hasta qué distancia de su territorio tiene dibujado el mapa (se ve al conquistarlo; si no tiene, EXPLORACION.conquista)
 //   singular: true si se nombra en singular ("la Liga griega" en vez de "los ...")
+//   articulo: el artículo si no es "la" ni "los" (p. ej. "el" para "el Reino de Kush")
 //   letra: con qué letra aparece su territorio en MAPA.duenos
 //   color: color de su territorio en el mapa
 //   ciudad, x, y: su capital (columna y fila del mapa, empezando en 0).
@@ -400,14 +401,19 @@ const ENEMIGOS = {
               ciudades: [{ nombre: "Cidamus", x: 148, y: 282 }, { nombre: "Augila", x: 218, y: 308 }, { nombre: "Amonio", x: 262, y: 317 }],
               fuerza: 16, crece: 1.2, muro: 0, cada: 9, botin: { oro: 80, comida: 40 }, tributo: { oro: 4, comida: 2 },
               desc: "Tribus del desierto que llevan caravanas por el Sahara." },
-  kush:     { nombre: "Reino de Kush", lejano: true, singular: true, ciudad: "Napata", icono: "🏹", letra: "V", color: "#804040", x: 343, y: 411,
-              ciudades: [{ nombre: "Meroe", x: 366, y: 433 }, { nombre: "Kerma", x: 326, y: 396 }, { nombre: "Buhen", x: 320, y: 382 }],
+  kush:     { nombre: "Reino de Kush", lejano: true, singular: true, articulo: "el", ciudad: "Napata", icono: "🏹", letra: "V", color: "#804040", x: 343, y: 411,
+              ciudades: [{ nombre: "Meroe", x: 354, y: 428 }, { nombre: "Kerma", x: 333, y: 399 }, { nombre: "Musawwarat", x: 351, y: 440 }],
               fuerza: 45, crece: 3, muro: 0.5, cada: 7, botin: { oro: 300, piedra: 80 }, tributo: { oro: 12, piedra: 3 },
               desc: "Reino de arqueros y pirámides al sur de Egipto, sobre el río Nilo." },
-  damot:    { nombre: "Reino de Damot", lejano: true, singular: true, ciudad: "Yeha", icono: "⛰️", letra: "F", color: "#8080c0", x: 398, y: 476,
-              ciudades: [{ nombre: "Adulis", x: 392, y: 464 }, { nombre: "Malao", x: 481, y: 550 }, { nombre: "Aksum", x: 394, y: 479 }],
+  damot:    { nombre: "Reino de Damot", lejano: true, singular: true, articulo: "el", ciudad: "Yeha", icono: "⛰️", letra: "F", color: "#8080c0", x: 381, y: 476,
+              ciudades: [{ nombre: "Adulis", x: 388, y: 460 }, { nombre: "Matara", x: 387, y: 469 }, { nombre: "Aksum", x: 379, y: 479 }],
               fuerza: 35, crece: 2.4, muro: 0.5, cada: 8, botin: { oro: 200, comida: 100 }, tributo: { oro: 8, comida: 4 },
               desc: "Reino de las montañas del Cuerno de África, con templos de piedra." },
+  // (ya no quedan mayúsculas libres para la letra del mapa: Saba usa la "a")
+  saba:     { nombre: "Reino de Saba", lejano: true, singular: true, articulo: "el", ciudad: "Marib", icono: "👑", letra: "a", color: "#808040", x: 427, y: 490,
+              ciudades: [{ nombre: "Sirwah", x: 426, y: 487 }, { nombre: "Zafar", x: 428, y: 507 }],
+              fuerza: 30, crece: 2, muro: 0.5, cada: 8, botin: { oro: 280, comida: 60 }, tributo: { oro: 12, comida: 2 },
+              desc: "Reino rico de la punta de Arabia, al otro lado del mar Rojo. Vende incienso y mirra a todo el mundo, y su gran represa riega el desierto." },
   indios:   { nombre: "Confederación india", conoce: 15, lejano: true, singular: true, ciudad: "Pataliputra", icono: "🐅", letra: "O", color: "#0000a0", x: 737, y: 382, costoPoder: 10,
               ciudades: [{ nombre: "Taxila", x: 648, y: 343 }, { nombre: "Ujjayini", x: 648, y: 397 }, { nombre: "Kausambi", x: 701, y: 384 }, { nombre: "Tamralipta", x: 764, y: 402 }],
               fuerza: 90, crece: 5, muro: 0.75, cada: 6, botin: { oro: 500, ciencia: 150 }, tributo: { oro: 20, ciencia: 6 },
@@ -708,7 +714,7 @@ const EVENTOS_CIUDAD = [
 // Mapa del mundo antiguo. Las casillas están en data/mapa-mundo.js (salen de la imagen del mapa):
 //   MAPA_TERRENO (el terreno) y MAPA_DUENOS (de quién es cada casilla al empezar).
 const MAPA = {
-  version: 12,          // subirlo cuando cambia el dibujo del mapa: las partidas guardadas se rearman
+  version: 13,          // subirlo cuando cambia el dibujo del mapa: las partidas guardadas se rearman
   filas: MAPA_TERRENO,
   duenos: MAPA_DUENOS,
   roma: { x: 196, y: 207 },  // las filas impares del mapa están corridas medio hexágono

@@ -1,6 +1,7 @@
 # Genera data/mapa-mundo.js a partir de herramientas/mapa-mundo.png (la imagen que mandó el usuario).
 # Uso (desde la carpeta del juego):   py herramientas/generar_mapa.py
 #
+# (Kush, Damot y Saba se redibujaron con otro dibujo del usuario, pegado encima de la imagen.)
 # 1. Cada píxel de la imagen se clasifica por su color: mar (blanco), tierra de nadie (gris) o un pueblo.
 #    La imagen no tiene nombres escritos; los píxeles de borde (mezcla de dos colores) toman el color de al lado.
 #    (La imagen nueva está apenas corrida respecto de la vieja: AJUSTE la acomoda para que las coordenadas
@@ -28,6 +29,7 @@ PALETA = [
     ((0, 128, 0), "J"),      # Dinastía Zhou
     ((128, 64, 64), "V"),    # Reino de Kush
     ((128, 128, 192), "F"),  # Reino de Damot
+    ((128, 128, 64), "a"),   # Reino de Saba (ya no quedan mayúsculas libres)
     ((128, 0, 64), "B"),     # Galos
     ((0, 255, 64), "G"),     # Tribus germánicas
     ((255, 128, 255), "T"),  # Celtíberos
@@ -63,7 +65,7 @@ CAPITALES = {
     "A": (178, 148), "I": (179, 160), "L": (160, 146), "K": (147, 184), "H": (218, 170),
     "P": (242, 163), "B": (100, 110), "Y": (195, 138), "N": (210, 135), "T": (60, 143),
     "Z": (22, 165), "W": (78, 62), "G": (135, 80), "D": (233, 106), "X": (240, 127),
-    "M": (90, 198), "Q": (150, 215), "V": (275, 285), "F": (320, 330), "O": (590, 265),
+    "M": (90, 198), "Q": (150, 215), "V": (275, 285), "F": (305, 330), "a": (342, 340), "O": (590, 265),
     "J": (760, 195),
 }
 

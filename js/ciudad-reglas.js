@@ -1725,7 +1725,7 @@ function guerrasEntrePueblos() {
 }
 
 // "los samnitas" / "la liga griega", y el verbo que corresponde
-const pueblo = (id) => `${ENEMIGOS[id].singular ? "la" : "los"} ${ENEMIGOS[id].nombre.toLowerCase()}`;
+const pueblo = (id) => `${ENEMIGOS[id].articulo || (ENEMIGOS[id].singular ? "la" : "los")} ${ENEMIGOS[id].nombre.toLowerCase()}`;
 const verbo = (id, plural, singular) => (ENEMIGOS[id].singular ? singular : plural);
 const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
