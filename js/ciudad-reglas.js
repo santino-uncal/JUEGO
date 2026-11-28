@@ -195,6 +195,23 @@ function explorar(x, y) {
   return true;
 }
 
+// Manda un explorador a cada casilla de la lista (mientras haya habitantes libres). Devuelve cuántos salieron.
+function explorarVarias(casillas) {
+  let salen = 0, min = Infinity, max = 0;
+  for (const { x, y } of casillas) {
+    if (!puedeExplorar(x, y).ok) continue;
+    const t = turnosViaje(x, y);
+    estado.exploradores.push({ x, y, vuelve: estado.turno + t });
+    salen++; min = Math.min(min, t); max = Math.max(max, t);
+  }
+  if (salen === 1) anotar(`🧭 Un explorador sale hacia lo desconocido. Vuelve en ${min} año${min > 1 ? "s" : ""}.`);
+  else if (salen > 1) {
+    const anios = min === max ? `${min} año${min > 1 ? "s" : ""}` : `${min} a ${max} años`;
+    anotar(`🧭 Salen ${salen} exploradores hacia lo desconocido. Vuelven en ${anios}.`);
+  }
+  return salen;
+}
+
 // Al conquistar un pueblo te quedás con sus mapas: se ve todo lo que está cerca de su territorio
 // (el que tiene ahora y el que tenía al empezar). Devuelve el texto para la crónica.
 function heredarMapas(id) {

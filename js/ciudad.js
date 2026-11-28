@@ -8,6 +8,7 @@ let ciudadVista = 0;           // ciudad que se está mirando: 0 = Roma, 1... = 
 let pestania = "construir";
 let vistaActual = "ciudad";     // "ciudad" o "mapa"
 let casillaElegida = null;      // { x, y } en el mapa
+let varias = null;              // modo "elegir varias zonas para explorar": Set de índices de casillas (null = apagado)
 let tecElegida = null;          // tecnología tocada en el árbol
 
 const $ = (id) => document.getElementById(id);
@@ -853,8 +854,24 @@ function pintarMapa() {
     ctx.fillText(l.nombre, cx, ty + 1);
   }
 
+  // Zonas marcadas para mandar exploradores (modo "elegir varias")
+  if (varias && varias.size) {
+    const path = new Path2D();
+    const agrandar = e < 8 ? 8 / e : 1;
+    for (const i of varias) hexagono(path, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO), agrandar);
+    ctx.fillStyle = "rgba(240,190,40,.85)";
+    ctx.fill(path);
+    ctx.strokeStyle = "#fff";
+    ctx.lineWidth = 2;
+    ctx.stroke(path);
+    if (e >= 8) {
+      ctx.font = `${Math.round(e * 0.6)}px sans-serif`;
+      for (const i of varias) ctx.fillText("✔️", centroHexX(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)), centroHexY(Math.floor(i / MAPA_ANCHO)));
+    }
+  }
+
   // Casilla elegida
-  if (casillaElegida) {
+  if (casillaElegida && !varias) {
     const path = new Path2D();
     const agrandar = e < 8 ? 8 / e : 1;
     hexagono(path, casillaElegida.x, casillaElegida.y, agrandar);
@@ -918,6 +935,7 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
     const c = casillaEnPantalla(p.x, p.y);
     if (!c) return;
     const { x, y } = c;
+    if (varias) { marcarVarias(x, y); return; }
     const misma = casillaElegida && casillaElegida.x === x && casillaElegida.y === y;
     casillaElegida = misma ? null : { x, y };
     pintarMapa();
@@ -936,7 +954,64 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
     else if (z === 2) { camara.escala = escalaMin(); limitarCamara(); pintarMapa(); }
     else zoomMapa(z > 0 ? 1.5 : 1 / 1.5);
   }));
+  $("btn-varias").addEventListener("click", () => modoVarias(!varias));
 })();
+
+// ----- Elegir varias zonas para mandar exploradores de una -----
+function modoVarias(prender) {
+  varias = prender ? new Set() : null;
+  $("btn-varias").classList.toggle("activo", !!varias);
+  pintarMapa();
+  $("mapa-info").innerHTML = infoCasilla();
+}
+
+let avisoVarias = "";   // explica por qué no se pudo marcar la última zona tocada
+function marcarVarias(x, y) {
+  const i = y * MAPA_ANCHO + x;
+  avisoVarias = "";
+  if (varias.has(i)) varias.delete(i);
+  else {
+    const p = puedeExplorar(x, y);
+    if (!p.ok) avisoVarias = p.motivo;
+    else if (varias.size >= libres()) avisoVarias = `Solo tenés ${libres()} habitante${libres() === 1 ? "" : "s"} libre${libres() === 1 ? "" : "s"}: no podés mandar más exploradores.`;
+    else varias.add(i);
+  }
+  pintarMapa();
+  $("mapa-info").innerHTML = infoCasilla();
+}
+
+// Marca de una todas las zonas explorables que entran en pantalla (hasta los habitantes libres que tengas)
+function marcarTodasVarias() {
+  avisoVarias = "";
+  const cv = $("mapa");
+  const centro = casillaEnPantalla(cv.clientWidth / 2, cv.clientHeight / 2) || MAPA.roma;
+  // primero las más cercanas al centro de la pantalla
+  const lista = capaMapa.explorables
+    .filter((i) => !varias.has(i) && !estado.exploradores.some((ex) => ex.y * MAPA_ANCHO + ex.x === i))
+    .map((i) => ({ i, d: distancia(centro.x, centro.y, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)) }))
+    .sort((a, b) => a.d - b.d);
+  for (const { i } of lista) {
+    if (varias.size >= libres()) { avisoVarias = `Marcaste ${varias.size}: es todo lo que alcanzan tus habitantes libres.`; break; }
+    varias.add(i);
+  }
+  pintarMapa();
+  $("mapa-info").innerHTML = infoCasilla();
+}
+
+function infoVarias() {
+  const n = varias.size;
+  let maxT = 0;
+  for (const i of varias) maxT = Math.max(maxT, turnosViaje(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)));
+  return `<h3>🧭 Elegir varias zonas para explorar</h3>
+    <p>Tocá las zonas oscuras con borde dorado para marcarlas (tocá de nuevo para desmarcar). Cada una se lleva un habitante libre.</p>
+    <p>Marcadas: <b>${n}</b> de ${libres()} habitante${libres() === 1 ? "" : "s"} libre${libres() === 1 ? "" : "s"}${n ? ` · vuelven en ${maxT} año${maxT > 1 ? "s" : ""} como mucho` : ""}.</p>
+    ${avisoVarias ? `<p class="motivo">${avisoVarias}</p>` : ""}
+    <div class="fila">
+      <button data-accion="explorar-varias" ${n && !estado.terminado ? "" : "disabled"}>🧭 Mandar ${n} explorador${n === 1 ? "" : "es"}</button>
+      <button data-accion="marcar-todas" class="claro" ${libres() > n ? "" : "disabled"}>✨ Marcar las de la pantalla</button>
+      <button data-accion="varias-cancelar" class="claro">Cancelar</button>
+    </div>`;
+}
 
 function infoCasilla() {
   // Mapa abierto desde el menú: no hay partida, así que no se muestran exploradores ni habitantes
@@ -944,6 +1019,7 @@ function infoCasilla() {
     : `<p class="ayuda">Así es el mundo de Rey de Roma, todo descubierto. En rojo, Roma; cada color es un pueblo distinto.
       Tocá una zona para ver de quién es. Cuando juegues, al principio vas a ver solo lo que tenés cerca y vas a tener que explorar el resto.</p>`;
   const pie = `<p class="ayuda">🧭 Exploradores de viaje: ${estado.exploradores.length} · 👥 Habitantes libres: ${libres()}</p>`;
+  if (varias) return infoVarias() + pie;
   return infoZona() + pie;
 }
 
@@ -1452,6 +1528,15 @@ document.addEventListener("click", (ev) => {
   if (d.accion === "filtro") { filtros[pestania].ver = d.valor; dibujarPanel(); return; }
   switch (d.accion) {
     case "explorar": if (casillaElegida) explorar(casillaElegida.x, casillaElegida.y); break;
+    case "explorar-varias": {
+      if (!varias) return;
+      explorarVarias([...varias].map((i) => ({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) })));
+      varias = null; avisoVarias = "";
+      $("btn-varias").classList.remove("activo");
+      break;
+    }
+    case "marcar-todas": if (varias) marcarTodasVarias(); return;
+    case "varias-cancelar": modoVarias(false); return;
     case "ocupar": if (casillaElegida) ocupar(casillaElegida.x, casillaElegida.y); break;
     case "guerra": declararGuerra(d.enemigo); break;
     case "paz": firmarPaz(d.enemigo); break;
@@ -1614,7 +1699,7 @@ function jugarGuardada(i) {
   if (!guardarLista(lista)) return;
   if (!estado.terminado && !archivar(estado)) return;
   estado = elegida;
-  ciudadVista = 0; loteElegido = null; casillaElegida = null; camara = null; pestania = "construir";
+  ciudadVista = 0; loteElegido = null; casillaElegida = null; varias = null; $("btn-varias").classList.remove("activo"); camara = null; pestania = "construir";
   cerrarModal();
   guardar();
   dibujarTodo();
