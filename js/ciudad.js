@@ -1950,7 +1950,6 @@ function guardarLista(lista) {
       <div class="fila centrado">${botonPartidas()}<button data-accion="cerrar" class="claro">Cerrar</button></div>`);
     return false;
   }
-  actualizarBotonPartidas();
   return true;
 }
 
@@ -1976,8 +1975,6 @@ function seguirJugando() {
 }
 
 const botonPartidas = () => (guardadas().length ? `<button data-accion="partidas" class="claro">📚 Partidas guardadas</button>` : "");
-// El botón 📚 del encabezado aparece solo si hay alguna partida guardada
-const actualizarBotonPartidas = () => $("btn-partidas").classList.toggle("oculto", !guardadas().length);
 
 function mostrarPartidas() {
   const lista = guardadas();
@@ -1993,7 +1990,7 @@ function mostrarPartidas() {
     </div>`).join("");
   abrirModal(`<h2>📚 Partidas guardadas</h2>
     ${lista.length ? `<p><small>Al jugar una, la que tenés ahora se guarda en esta lista para que no la pierdas.</small></p><div class="lista">${filas}</div>`
-                   : "<p>No hay ninguna partida guardada.</p>"}
+                   : "<p>Todavía no guardaste ninguna partida.</p><p><small>Para guardar la que estás jugando, tocá <b>Nueva partida</b> y elegí <b>💾 Guardar la actual y empezar otra</b>.</small></p>"}
     <div class="fila centrado"><button data-accion="cerrar" class="claro">Cerrar</button></div>`);
 }
 
@@ -2067,7 +2064,6 @@ if (soloMapa) {
   $("titulo").textContent = "🗺️ Mapa del mundo";
   document.title = "Imperium – Mapa del mundo";
 } else {
-actualizarBotonPartidas();
 estado = cargar();
 if (estado) {
   dibujarTodo();
