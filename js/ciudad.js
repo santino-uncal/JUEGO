@@ -8,7 +8,9 @@ let ciudadVista = 0;           // ciudad que se está mirando: 0 = Roma, 1... = 
 let pestania = "construir";
 let vistaActual = "ciudad";     // "ciudad" o "mapa"
 let casillaElegida = null;      // { x, y } en el mapa
-let varias = null;              // modo "elegir varias zonas para explorar": Set de índices de casillas (null = apagado)
+let varias = null;              // modo "elegir varias zonas" (explorar u ocupar): Set de índices de casillas (null = apagado)
+let variasTipo = "explorar";   // "explorar" u "ocupar"
+let variasMar = new Set();     // (ocupar) las marcadas a las que se llega en barco
 let tecElegida = null;          // tecnología tocada en el árbol
 
 const $ = (id) => document.getElementById(id);
@@ -854,7 +856,7 @@ function pintarMapa() {
     ctx.fillText(l.nombre, cx, ty + 1);
   }
 
-  // Zonas marcadas para mandar exploradores (modo "elegir varias")
+  // Zonas marcadas en el modo "elegir varias" (para explorar: ✔️; para ocupar: 🚩)
   if (varias && varias.size) {
     const path = new Path2D();
     const agrandar = e < 8 ? 8 / e : 1;
@@ -866,7 +868,7 @@ function pintarMapa() {
     ctx.stroke(path);
     if (e >= 8) {
       ctx.font = `${Math.round(e * 0.6)}px sans-serif`;
-      for (const i of varias) ctx.fillText("✔️", centroHexX(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)), centroHexY(Math.floor(i / MAPA_ANCHO)));
+      for (const i of varias) ctx.fillText(variasTipo === "ocupar" ? "🚩" : "✔️", centroHexX(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)), centroHexY(Math.floor(i / MAPA_ANCHO)));
     }
   }
 
@@ -954,63 +956,139 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
     else if (z === 2) { camara.escala = escalaMin(); limitarCamara(); pintarMapa(); }
     else zoomMapa(z > 0 ? 1.5 : 1 / 1.5);
   }));
-  $("btn-varias").addEventListener("click", () => modoVarias(!varias));
+  $("btn-varias").addEventListener("click", () => modoVarias(varias && variasTipo === "explorar" ? null : "explorar"));
+  $("btn-varias-ocupar").addEventListener("click", () => modoVarias(varias && variasTipo === "ocupar" ? null : "ocupar"));
 })();
 
-// ----- Elegir varias zonas para mandar exploradores de una -----
-function modoVarias(prender) {
-  varias = prender ? new Set() : null;
-  $("btn-varias").classList.toggle("activo", !!varias);
+// ----- Elegir varias zonas de una: para mandar exploradores o para ocuparlas -----
+let avisoVarias = "";          // explica por qué no se pudo marcar la última zona tocada
+const plural = (n, uno, varios) => (n === 1 ? uno : varios);
+
+function modoVarias(tipo) {
+  varias = tipo ? new Set() : null;
+  variasTipo = tipo || variasTipo;
+  variasMar = new Set();
+  avisoVarias = "";
+  $("btn-varias").classList.toggle("activo", !!varias && variasTipo === "explorar");
+  $("btn-varias-ocupar").classList.toggle("activo", !!varias && variasTipo === "ocupar");
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
 }
 
-let avisoVarias = "";   // explica por qué no se pudo marcar la última zona tocada
+// Por qué no se puede marcar esta zona ("" = se puede)
+function motivoNoMarcar(x, y) {
+  if (variasTipo === "explorar") {
+    const p = puedeExplorar(x, y);
+    if (!p.ok) return p.motivo;
+    if (varias.size >= libres()) return `Solo tenés ${libres()} ${plural(libres(), "habitante libre", "habitantes libres")}: no podés mandar más exploradores.`;
+    return "";
+  }
+  // Ocupar: también vale si está pegada a otra zona marcada (se ocupan en orden, una detrás de otra)
+  const pegadaAMarcada = vecinas(x, y).some((c) => varias.has(c.y * MAPA_ANCHO + c.x));
+  const p = puedeOcupar(x, y);
+  if (!p.ok) {
+    const soloLejos = esTierra(x, y) && !duenoDe(x, y) && vista(x, y) && !esRutaComercial(x, y) && tiene(MAPA.tecOcupar);
+    if (!(pegadaAMarcada && soloLejos)) return p.motivo;
+  }
+  if (!alcanza(multiplicar(MAPA.ocupar, varias.size + 1))) return `No te alcanzan los recursos para ocupar ${varias.size + 1} zonas (cada una cuesta ${textoCosto(MAPA.ocupar)}).`;
+  if (!pegadaAMarcada && porMar(x, y) && variasMar.size >= barcosListos()) {
+    return `Ya usaste todos tus barcos listos (${barcosListos()}) en las zonas marcadas: a esta solo se llega por mar.`;
+  }
+  return "";
+}
+
+function marcarUna(i) {
+  varias.add(i);
+  const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+  if (variasTipo === "ocupar" && porMar(x, y) && !vecinas(x, y).some((c) => varias.has(c.y * MAPA_ANCHO + c.x))) variasMar.add(i);
+}
+
 function marcarVarias(x, y) {
   const i = y * MAPA_ANCHO + x;
   avisoVarias = "";
-  if (varias.has(i)) varias.delete(i);
+  if (varias.has(i)) {
+    varias.delete(i); variasMar.delete(i);
+    // (ocupar) las que solo se alcanzaban pasando por esta también se desmarcan
+    if (variasTipo === "ocupar") {
+      const quedan = new Set();
+      for (const j of varias) {
+        const jx = j % MAPA_ANCHO, jy = Math.floor(j / MAPA_ANCHO);
+        if (variasMar.has(j) || pegadaAMi(jx, jy) || vecinas(jx, jy).some((c) => quedan.has(c.y * MAPA_ANCHO + c.x))) quedan.add(j);
+      }
+      if (quedan.size < varias.size) avisoVarias = `También se desmarcaron ${varias.size - quedan.size} zona(s) que solo se alcanzaban pasando por esa.`;
+      varias = quedan;
+    }
+  }
   else {
-    const p = puedeExplorar(x, y);
-    if (!p.ok) avisoVarias = p.motivo;
-    else if (varias.size >= libres()) avisoVarias = `Solo tenés ${libres()} habitante${libres() === 1 ? "" : "s"} libre${libres() === 1 ? "" : "s"}: no podés mandar más exploradores.`;
-    else varias.add(i);
+    avisoVarias = motivoNoMarcar(x, y);
+    if (!avisoVarias) marcarUna(i);
   }
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
 }
 
-// Marca de una todas las zonas explorables que entran en pantalla (hasta los habitantes libres que tengas)
+// Marca de una todas las zonas que se pueden y entran en pantalla (las más cercanas al centro primero)
 function marcarTodasVarias() {
   avisoVarias = "";
   const cv = $("mapa");
-  const centro = casillaEnPantalla(cv.clientWidth / 2, cv.clientHeight / 2) || MAPA.roma;
-  // primero las más cercanas al centro de la pantalla
-  const lista = capaMapa.explorables
-    .filter((i) => !varias.has(i) && !estado.exploradores.some((ex) => ex.y * MAPA_ANCHO + ex.x === i))
-    .map((i) => ({ i, d: distancia(centro.x, centro.y, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)) }))
-    .sort((a, b) => a.d - b.d);
-  for (const { i } of lista) {
-    if (varias.size >= libres()) { avisoVarias = `Marcaste ${varias.size}: es todo lo que alcanzan tus habitantes libres.`; break; }
-    varias.add(i);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  const centro = casillaEnPantalla(w / 2, h / 2) || MAPA.roma;
+  let candidatas;
+  if (variasTipo === "explorar") {
+    candidatas = capaMapa.explorables.filter((i) => !estado.exploradores.some((ex) => ex.y * MAPA_ANCHO + ex.x === i));
+  } else {
+    candidatas = [];
+    for (let y = 0; y < MAPA_ALTO; y++) {
+      const cy = centroHexY(y);
+      if (cy < 0 || cy > h) continue;
+      for (let x = 0; x < MAPA_ANCHO; x++) {
+        const cx = centroHexX(x, y);
+        if (cx < 0 || cx > w || !vista(x, y) || !esTierra(x, y) || duenoDe(x, y)) continue;
+        candidatas.push(y * MAPA_ANCHO + x);
+      }
+    }
   }
+  candidatas = candidatas
+    .filter((i) => !varias.has(i))
+    .map((i) => ({ i, d: distancia(centro.x, centro.y, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)) }))
+    .sort((a, b) => a.d - b.d)
+    .map((c) => c.i);
+  // Varias pasadas: al marcar una zona, las de al lado (para ocupar) pasan a poder marcarse
+  let agrego = true, antes = varias.size;
+  while (agrego) {
+    agrego = false;
+    for (const i of candidatas) {
+      if (varias.has(i) || motivoNoMarcar(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO))) continue;
+      marcarUna(i);
+      agrego = true;
+    }
+  }
+  if (varias.size === antes) avisoVarias = "No hay más zonas en pantalla que puedas marcar (o no te alcanza para más).";
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
 }
 
 function infoVarias() {
   const n = varias.size;
+  const botones = (accion, texto, ok) => `<div class="fila">
+      <button data-accion="${accion}" ${n && ok && !estado.terminado ? "" : "disabled"}>${texto}</button>
+      <button data-accion="marcar-todas" class="claro">✨ Marcar las de la pantalla</button>
+      <button data-accion="varias-cancelar" class="claro">Cancelar</button>
+    </div>`;
+  const aviso = avisoVarias ? `<p class="motivo">${avisoVarias}</p>` : "";
+  if (variasTipo === "ocupar") {
+    return `<h3>🚩 Elegir varias zonas para ocupar</h3>
+      <p>Tocá zonas de tierra de nadie para marcarlas (tocá de nuevo para desmarcar). Tienen que estar pegadas a tu territorio
+        o a otra zona marcada: se ocupan en el orden en que las marcaste.</p>
+      <p>Marcadas: <b>${n}</b>${n ? ` · cuesta ${textoCosto(multiplicar(MAPA.ocupar, n))}` : ` · cada una cuesta ${textoCosto(MAPA.ocupar)}`}${variasMar.size ? ` y ${variasMar.size} ${BARCOS.icono} ${plural(variasMar.size, "barco", "barcos")}` : ""}.</p>
+      ${aviso}${botones("ocupar-varias", `🚩 Ocupar ${n} ${plural(n, "zona", "zonas")}`, alcanza(multiplicar(MAPA.ocupar, n)))}`;
+  }
   let maxT = 0;
   for (const i of varias) maxT = Math.max(maxT, turnosViaje(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)));
   return `<h3>🧭 Elegir varias zonas para explorar</h3>
     <p>Tocá las zonas oscuras con borde dorado para marcarlas (tocá de nuevo para desmarcar). Cada una se lleva un habitante libre.</p>
-    <p>Marcadas: <b>${n}</b> de ${libres()} habitante${libres() === 1 ? "" : "s"} libre${libres() === 1 ? "" : "s"}${n ? ` · vuelven en ${maxT} año${maxT > 1 ? "s" : ""} como mucho` : ""}.</p>
-    ${avisoVarias ? `<p class="motivo">${avisoVarias}</p>` : ""}
-    <div class="fila">
-      <button data-accion="explorar-varias" ${n && !estado.terminado ? "" : "disabled"}>🧭 Mandar ${n} explorador${n === 1 ? "" : "es"}</button>
-      <button data-accion="marcar-todas" class="claro" ${libres() > n ? "" : "disabled"}>✨ Marcar las de la pantalla</button>
-      <button data-accion="varias-cancelar" class="claro">Cancelar</button>
-    </div>`;
+    <p>Marcadas: <b>${n}</b> de ${libres()} ${plural(libres(), "habitante libre", "habitantes libres")}${n ? ` · vuelven en ${maxT} ${plural(maxT, "año", "años")} como mucho` : ""}.</p>
+    ${aviso}${botones("explorar-varias", `🧭 Mandar ${n} ${plural(n, "explorador", "exploradores")}`, true)}`;
 }
 
 function infoCasilla() {
@@ -1531,12 +1609,23 @@ document.addEventListener("click", (ev) => {
     case "explorar-varias": {
       if (!varias) return;
       explorarVarias([...varias].map((i) => ({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) })));
-      varias = null; avisoVarias = "";
-      $("btn-varias").classList.remove("activo");
+      modoVarias(null);
+      break;
+    }
+    case "ocupar-varias": {
+      if (!varias) return;
+      const r = ocuparVarias([...varias].map((i) => ({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) })));
+      modoVarias(null);
+      if (r.fallan) {
+        trasAccion();
+        abrirModal(`<h2>🚩 Ocupaste ${r.ocupadas} ${r.ocupadas === 1 ? "zona" : "zonas"}</h2>
+          <p>${r.fallan} no se ${r.fallan === 1 ? "pudo" : "pudieron"} ocupar: ${r.motivo}</p><button data-accion="cerrar">Seguir</button>`);
+        return;
+      }
       break;
     }
     case "marcar-todas": if (varias) marcarTodasVarias(); return;
-    case "varias-cancelar": modoVarias(false); return;
+    case "varias-cancelar": modoVarias(null); return;
     case "ocupar": if (casillaElegida) ocupar(casillaElegida.x, casillaElegida.y); break;
     case "guerra": declararGuerra(d.enemigo); break;
     case "paz": firmarPaz(d.enemigo); break;
@@ -1699,7 +1788,7 @@ function jugarGuardada(i) {
   if (!guardarLista(lista)) return;
   if (!estado.terminado && !archivar(estado)) return;
   estado = elegida;
-  ciudadVista = 0; loteElegido = null; casillaElegida = null; varias = null; $("btn-varias").classList.remove("activo"); camara = null; pestania = "construir";
+  ciudadVista = 0; loteElegido = null; casillaElegida = null; varias = null; $("btn-varias").classList.remove("activo"); $("btn-varias-ocupar").classList.remove("activo"); camara = null; pestania = "construir";
   cerrarModal();
   guardar();
   dibujarTodo();

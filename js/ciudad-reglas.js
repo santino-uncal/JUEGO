@@ -506,6 +506,24 @@ function ocupar(x, y) {
   return true;
 }
 
+// Ocupa varias zonas en orden (cada una puede estar pegada a la anterior). Anota un solo renglón en la crónica.
+// Devuelve { ocupadas, fallan, motivo } (motivo: por qué no se pudo ocupar la primera que falló)
+function ocuparVarias(casillas) {
+  let ocupadas = 0, fallan = 0, motivo = "";
+  for (const { x, y } of casillas) {
+    const p = puedeOcupar(x, y);
+    if (!p.ok) { fallan++; motivo = motivo || p.motivo; continue; }
+    if (porMar(x, y)) estado.barcosUsados = (estado.barcosUsados || 0) + 1;
+    pagar(MAPA.ocupar);
+    estado.duenos[y * MAPA_ANCHO + x] = "roma";
+    revelar(x, y, 1);
+    ocupadas++;
+  }
+  if (ocupadas === 1) anotar("🚩 Ocupaste una zona que no era de nadie. Ahora es territorio romano.", "bien");
+  else if (ocupadas > 1) anotar(`🚩 Ocupaste ${ocupadas} zonas que no eran de nadie. Ahora son territorio romano.`, "bien");
+  return { ocupadas, fallan, motivo };
+}
+
 // ¿Bactra (donde empieza la Ruta de la Seda) es tuya? Entonces las caravanas te dejan oro cada año
 const esPuertaRuta = (x, y) => x === RUTAS_COMERCIALES.puerta.x && y === RUTAS_COMERCIALES.puerta.y;
 const tenesRuta = () => duenoDe(RUTAS_COMERCIALES.puerta.x, RUTAS_COMERCIALES.puerta.y) === "roma";

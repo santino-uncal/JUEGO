@@ -208,5 +208,5 @@ img.ico { width: 1.35em; height: 1.35em; vertical-align: -0.3em; }
 body.solo-mapa main { grid-template-columns: 1fr; }
 body.solo-mapa #panel, body.solo-mapa #alertas, body.solo-mapa .vistas,
 body.solo-mapa #recursos, body.solo-mapa #btn-partidas, body.solo-mapa #btn-nueva,
-body.solo-mapa #mapa-info button, body.solo-mapa #btn-varias { display: none; }
+body.solo-mapa #mapa-info button, body.solo-mapa #btn-varias, body.solo-mapa #btn-varias-ocupar { display: none; }
 .mapa-zoom button.activo { background: #d4a017; color: #2a231b; box-shadow: 0 0 0 2px #fff; }
