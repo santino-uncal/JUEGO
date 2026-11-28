@@ -12,7 +12,10 @@
 - `dad0f0b` Mapa: olas, espuma y agua clarita en las costas
 - `a5a0fdb` Tutorial paso a paso al empezar cada partida de Rey de Roma
 - `d497fe3` Tutorial también para el Modo TEG (solo y con amigos)
-- Este resumen va en un commit propio.
+- `32485c2` Resumen de la fase 22
+- `0b4f620` Capturas del mapa en herramientas
+- `b99cbe6` Capturas de las vistas de dueños y terreno
+- La actualización de este resumen va en un commit propio.
 
 ## Qué se hizo
 - **Filtros y buscador en las 4 pestañas del panel** (Construir, Acciones, Ejército y Vecinos):
@@ -38,12 +41,11 @@
 - Todo se probó en el navegador interno.
 
 ## Estado al cerrar
-- Los 8 commits de esta fase (y este resumen) todavía **no están subidos** a GitHub.
-- Siguen sin guardar en git las imágenes sueltas de `herramientas/`.
+- **Todo está subido a GitHub** (también los commits de fases anteriores que faltaban).
+- Las imágenes de `herramientas/` quedaron guardadas en git. `vista-duenos.png` y `vista-terreno.png` se agregaron a la fuerza, porque el `.gitignore` deja afuera las `herramientas/vista-*.png`. La regla sigue, así que las nuevas con ese nombre no se suben solas.
 - El tutorial del TEG con amigos no se probó con dos computadoras de verdad. Solo se revisó que aparecieran los 9 pasos correctos.
 
 ## Pendiente / próximos pasos
-- Subir los cambios a GitHub.
 - Probar el tutorial del TEG en una partida real con amigos.
 - Decidir si la Crónica guarda más de 60 anotaciones (por ejemplo, 500, con una forma de desplegarla entera).
 - El mapa con el zoom en 10 tarda unos 55-70 ms en dibujarse, porque ahí empiezan los hexágonos de verdad. Pasaba desde antes, pero se podría mejorar.
