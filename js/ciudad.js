@@ -627,6 +627,7 @@ function dibujarMapa() {
   }
   ictx.putImageData(datos, 0, 0);
   capa.imagen = img;
+  capa.rumbo = soloMapa ? null : caminoRumbo();   // camino de las tropas hasta el destino marcado
   capaMapa = capa;
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
@@ -861,6 +862,24 @@ function pintarMapa() {
   }
   ctx.restore();
 
+  // Destino del ejército: línea roja punteada por el camino que van a seguir y una 🎯 en la meta
+  if (!soloMapa && rumbo()) {
+    const puntos = capaMapa.rumbo || [];
+    // arranca en una zona tuya pegada a la primera del camino
+    const desde = puntos.length && vecinas(puntos[0].x, puntos[0].y).find((c) => esMia(c.x, c.y));
+    const todos = (desde ? [desde] : []).concat(puntos);
+    if (todos.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(200,30,30,.9)";
+      ctx.lineWidth = Math.max(2, e * 0.12);
+      ctx.setLineDash([Math.max(4, e * 0.3), Math.max(3, e * 0.2)]);
+      ctx.beginPath();
+      todos.forEach((c, k) => (k ? ctx.lineTo : ctx.moveTo).call(ctx, centroHexX(c.x, c.y), centroHexY(c.y)));
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   // Ciudades con su nombre
   const tam = Math.max(e < 5 ? 10 : 12, Math.min(30, e * 0.9));
   for (const l of capaMapa.lugares) {
@@ -882,6 +901,15 @@ function pintarMapa() {
     ctx.fill();
     ctx.fillStyle = "#fff";
     ctx.fillText(l.nombre, cx, ty + 1);
+  }
+
+  // La 🎯 del destino va arriba de todo (si hay una ciudad, un poco corrida para que no la tape)
+  if (!soloMapa && rumbo()) {
+    const r = rumbo();
+    const tam = Math.max(14, Math.round(e * 0.8));
+    const corrida = lugarEn(r.x, r.y) || ciudadEnemigaEn(r.x, r.y) ? tam * 0.7 : 0;
+    ctx.font = `${tam}px sans-serif`;
+    ctx.fillText("🎯", centroHexX(r.x, r.y) + corrida, centroHexY(r.y) - corrida);
   }
 
   // Zonas marcadas en el modo "elegir varias" (para explorar: ✔️; para ocupar: 🚩)
@@ -1173,7 +1201,29 @@ function infoCasilla() {
       Tocá una zona para ver de quién es. Cuando juegues, al principio vas a ver solo lo que tenés cerca y vas a tener que explorar el resto.</p>`;
   const pie = `<p class="ayuda">🧭 Exploradores de viaje: ${estado.exploradores.length} · 👥 Habitantes libres: ${libres()}</p>`;
   if (varias) return infoVarias() + pie;
-  return infoZona() + pie;
+  return infoZona() + textoRumbo() + pie;
+}
+
+// Botón para mandar el ejército a esta zona (avanza solo cada año)
+function botonRumbo(x, y) {
+  if (soloMapa || !puedeMarcarRumbo(x, y).ok) return "";
+  const r = rumbo();
+  if (r && r.x === x && r.y === y) {
+    return `<p>🎯 <b>Es el destino de tu ejército.</b> Cada año avanzan solos hacia acá.</p>
+      <button data-accion="rumbo-cancelar" class="claro">✖️ Cancelar destino</button>`;
+  }
+  return `<div class="fila"><button data-accion="rumbo" data-x="${x}" data-y="${y}" ${estado.terminado ? "disabled" : ""}
+    title="Cada año las tropas avanzan solas hacia acá: ocupan la tierra de nadie y atacan las zonas de pueblos en guerra que haya en el camino">🎯 Mandar el ejército hasta acá</button></div>
+    <p class="ayuda">${r ? "Reemplaza el destino que tenías. " : ""}Cada año avanzan solos por el camino más corto (con el ⭐ General y marchas forzadas, más de una zona). Si una zona está muy defendida, esperan refuerzos.</p>`;
+}
+
+// Renglón con el destino actual del ejército (cuando no está elegida esa zona)
+function textoRumbo() {
+  const r = rumbo();
+  if (soloMapa || !r || (casillaElegida && casillaElegida.x === r.x && casillaElegida.y === r.y)) return "";
+  const faltan = capaMapa && capaMapa.rumbo ? capaMapa.rumbo.length : 0;
+  return `<p class="ayuda">🎯 Tu ejército marcha hacia ${nombreZona(r.x, r.y)}${faltan ? ` (${plural(faltan, "falta 1 zona", `faltan ${faltan} zonas`)})` : ""}.
+    <button data-accion="rumbo-ver" class="claro">Ver</button> <button data-accion="rumbo-cancelar" class="claro">✖️ Cancelar</button></p>`;
 }
 
 function infoZona() {
@@ -1218,7 +1268,7 @@ function infoZona() {
       <p>Acá no vive ningún pueblo: no hace falta pelear. Podés ocuparla y pasa a ser territorio romano.<br>
       <small>Cuesta: ${textoCosto(MAPA.ocupar)}${porMar(x, y) ? ` y un ${BARCOS.icono} barco (llega por mar)` : ""}</small></p>
       ${p.ok ? "" : `<p class="motivo"><small>${p.motivo}</small></p>`}
-      <button data-accion="ocupar" ${p.ok && !estado.terminado ? "" : "disabled"}>🚩 Ocupar zona</button>`;
+      <button data-accion="ocupar" ${p.ok && !estado.terminado ? "" : "disabled"}>🚩 Ocupar zona</button>${botonRumbo(x, y)}`;
   }
   if (dueno === "roma") {
     const p = puedeFundar(x, y);
@@ -1261,6 +1311,7 @@ function infoZona() {
       : `<p class="ayuda">Estás en paz con ellos. Para atacar, primero declarales la guerra.</p>
          ${pd.ok ? "" : `<p class="motivo"><small>${pd.motivo}</small></p>`}
          <button data-accion="guerra" data-enemigo="${dueno}" ${estado.terminado || !pd.ok ? "disabled" : ""}>⚔️ Declarar guerra</button>`}
+    ${botonRumbo(x, y)}
     ${d.independiente ? "" : botonVasallaje(dueno)}`;
 }
 
@@ -1724,6 +1775,25 @@ document.addEventListener("click", (ev) => {
     case "marcar-todas": if (varias) marcarTodasVarias(); return;
     case "varias-cancelar": modoVarias(null); return;
     case "ocupar": if (casillaElegida) ocupar(casillaElegida.x, casillaElegida.y); break;
+    case "rumbo": {
+      const ultimo = estado.log[0];
+      marcarRumbo(+d.x, +d.y);
+      trasAccion();
+      // Contar qué pasó en el primer avance (puede haber batallas)
+      const hasta = estado.log.indexOf(ultimo);
+      const nuevos = estado.log.slice(0, hasta < 0 ? estado.log.length : hasta).reverse();
+      if (nuevos.length > 1) abrirModal(`<h2>🎯 El ejército se pone en marcha</h2>${nuevos.map((l) => `<p>${l.texto}</p>`).join("")}<button data-accion="cerrar">Seguir</button>`);
+      return;
+    }
+    case "rumbo-cancelar": cancelarRumbo(); break;
+    case "rumbo-ver": {
+      const r = rumbo();
+      if (!r) return;
+      casillaElegida = { x: r.x, y: r.y };
+      centrarMapa(r.x, r.y, Math.max(camara ? camara.escala : 0, 12));
+      dibujarMapa();
+      return;
+    }
     case "guerra": declararGuerra(d.enemigo); break;
     case "paz": firmarPaz(d.enemigo); break;
     case "vasallo": hacerVasallo(d.enemigo); break;

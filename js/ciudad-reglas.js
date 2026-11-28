@@ -1418,6 +1418,134 @@ function atacarZona(x, y, envio, forzada = false) {
   return { gano: r.ganaA, enviados, muertos, naves, forzada };
 }
 
+// ---------- Destino del ejército ----------
+// Marcás una zona del mapa y cada año las tropas avanzan solas hacia ella por el camino más corto:
+// ocupan la tierra de nadie y atacan las zonas de los pueblos en guerra que haya en el medio.
+
+const rumbo = () => estado.rumbo || null;
+
+// ¿Las tropas pueden pasar por esta zona (aunque sea declarando la guerra)?
+function transitable(x, y) {
+  return dentro(x, y) && esTierra(x, y) && vista(x, y) && !esRutaComercial(x, y);
+}
+// Zonas por las que hoy no se puede avanzar: pueblos en paz o vasallos
+function bloqueaRumbo(x, y) {
+  const d = duenoDe(x, y);
+  return d && d !== "roma" && (!estado.enemigos[d].guerra || esVasallo(d));
+}
+
+// Camino desde tu territorio hasta el destino: lista de zonas en orden (la primera está pegada a lo tuyo).
+// Las zonas de pueblos en paz se evitan si hay otro camino. Devuelve null si no hay camino por tierra.
+function caminoRumbo() {
+  const r = rumbo();
+  if (!r) return null;
+  const N = MAPA_ANCHO * MAPA_ALTO;
+  // Se busca hacia atrás, desde el destino (cada zona en paz "cuesta" como 20 zonas)
+  const dist = new Int32Array(N).fill(1e9);
+  const sig = new Int32Array(N).fill(-1);   // a qué zona se va desde esta para acercarse al destino
+  const ini = r.y * MAPA_ANCHO + r.x;
+  dist[ini] = 0;
+  const baldes = [[ini]];   // baldes[d] = zonas a distancia d (los costos son números enteros chicos)
+  let mejor = -1;
+  for (let dd = 0; dd < baldes.length && mejor < 0; dd++) {
+    for (const i of baldes[dd] || []) {
+      if (dist[i] !== dd) continue;   // ya se llegó por un camino más corto
+      const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+      if (pegadaAMi(x, y)) { mejor = i; break; }
+      for (const c of vecinas(x, y)) {
+        const j = c.y * MAPA_ANCHO + c.x;
+        if (!transitable(c.x, c.y) || esMia(c.x, c.y)) continue;
+        const d = dd + (bloqueaRumbo(c.x, c.y) ? 20 : 1);
+        if (d < dist[j]) { dist[j] = d; sig[j] = i; (baldes[d] = baldes[d] || []).push(j); }
+      }
+    }
+  }
+  if (mejor < 0) {
+    // Sin camino por tierra: si se llega por mar, se va directo
+    return alcanzable(r.x, r.y) ? [{ x: r.x, y: r.y }] : null;
+  }
+  const lista = [];
+  for (let i = mejor; i >= 0; i = sig[i]) lista.push({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) });
+  return lista;
+}
+
+function puedeMarcarRumbo(x, y) {
+  if (!vista(x, y)) return { ok: false, motivo: "Primero explorá esta zona." };
+  if (!esTierra(x, y)) return { ok: false, motivo: "Es mar." };
+  if (esMia(x, y)) return { ok: false, motivo: "Ya es tuya." };
+  if (esRutaComercial(x, y)) return { ok: false, motivo: "Por la Ruta de la Seda no pasan ejércitos." };
+  return { ok: true };
+}
+
+function marcarRumbo(x, y) {
+  if (!puedeMarcarRumbo(x, y).ok) return false;
+  estado.rumbo = { x, y };
+  anotar(`🎯 Le marcás un destino al ejército: ${nombreZona(x, y)}. Cada año van a avanzar solos hacia allá.`);
+  avanzarRumbo();
+  return true;
+}
+
+function cancelarRumbo() {
+  estado.rumbo = null;
+}
+
+// Nombre de una zona para los avisos del destino ("Alba Longa", "una zona de los galos", ...)
+const nombreZona = (x, y) => {
+  const d = duenoDe(x, y);
+  const cap = esCapital(x, y);
+  if (cap) return ENEMIGOS[cap].ciudad;
+  const c = ciudadEnemigaEn(x, y);
+  if (c) return c.nombre;
+  if (!d) return "una zona de tierra de nadie";
+  if (d === "roma") return "una zona romana";
+  return `una zona de ${pueblo(d)}`;
+};
+
+// Las tropas avanzan hacia el destino lo que puedan este año. Con el ⭐ General y marchas forzadas, más de una zona.
+function avanzarRumbo() {
+  let pasos = 0;
+  while (rumbo() && !estado.terminado) {
+    const r = rumbo();
+    if (esMia(r.x, r.y)) {
+      anotar(`🎯 ¡Tus tropas llegaron a destino! ${esCapital(r.x, r.y) || ciudadEnemigaEn(r.x, r.y) ? nombreZona(r.x, r.y) + " ya es romana" : "La zona marcada ya es romana"}.`, "bien");
+      estado.rumbo = null;
+      return;
+    }
+    const camino = caminoRumbo();
+    if (!camino) { anotar(`🎯 Tus tropas no encuentran camino por tierra hasta el destino. Elegí otro (o conseguí barcos para llegar por mar).`, "mal"); estado.rumbo = null; return; }
+    const { x, y } = camino[0];
+    const d = duenoDe(x, y);
+    if (!d) {
+      // Tierra de nadie: se ocupa sin pelear (un paso por año, o más con marcha forzada del General)
+      if (pasos > 0 && !(listos("general") > 0 && marchasQuedan())) return;
+      const p = puedeOcupar(x, y);
+      if (!p.ok) { anotar(`🎯 Tus tropas se frenan: ${p.motivo}`); return; }
+      if (pasos > 0) estado.marchas = marchasHechas() + 1;
+      ocupar(x, y);
+      pasos++;
+      continue;
+    }
+    if (bloqueaRumbo(x, y)) {
+      anotar(`🎯 Tus tropas se frenan en la frontera de ${pueblo(d)}: estás en paz con ellos. Declarales la guerra o elegí otro destino.`);
+      return;
+    }
+    const envio = {};
+    for (const u in UNIDADES) envio[u] = listos(u);
+    if (!totalEnvio(envio)) { if (!pasos) anotar("🎯 Tus tropas no pueden avanzar este año: no tenés soldados listos."); return; }
+    const p = puedeAtacarZona(x, y);
+    if (!p.ok) { anotar(`🎯 Tus tropas se frenan: ${p.motivo}`); return; }
+    const forzada = puedeMarchaForzada(envio).ok;
+    const mio = poderAtaque(envio, x, y) * (forzada ? 1 - MARCHA_FORZADA.cansancio : 1);
+    if (mio < defensaZona(x, y, envio.catapulta || 0) * 0.9) {
+      anotar(`🎯 Tus tropas esperan refuerzos: ${nombreZona(x, y)} está muy defendida (~${estimar(defensaZona(x, y))} contra tus ~${estimar(mio)}).`);
+      return;
+    }
+    const res = atacarZona(x, y, envio, forzada);
+    pasos++;
+    if (!res || !res.gano || !res.forzada) return;
+  }
+}
+
 const textoRecursos = (rec) => Object.entries(rec).map(([r, v]) => `${v} ${RECURSOS[r].icono}`).join(", ");
 
 // ---------- Ataques de los enemigos ----------
@@ -1738,6 +1866,9 @@ function terminarTurno() {
     const bueno = ev.habitantes ? ev.habitantes > 0 : Object.values(ev.efecto)[0] > 0;
     anotar("📜 " + ev.texto, bueno ? "bien" : "mal");
   }
+
+  // 7) Las tropas avanzan solas hacia el destino marcado
+  avanzarRumbo();
 }
 
 // ---------- Fin de partida ----------
