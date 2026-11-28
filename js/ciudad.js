@@ -11,6 +11,7 @@ let casillaElegida = null;      // { x, y } en el mapa
 let varias = null;              // modo "elegir varias zonas" (explorar u ocupar): Set de índices de casillas (null = apagado)
 let variasTipo = "explorar";   // "explorar" u "ocupar"
 let variasMar = new Set();     // (ocupar) las marcadas a las que se llega en barco
+let variasMover = false;       // en el modo "elegir varias": true = arrastrar mueve el mapa en vez de marcar
 let tecElegida = null;          // tecnología tocada en el árbol
 
 const $ = (id) => document.getElementById(id);
@@ -921,12 +922,32 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
   const cv = $("mapa");
   const dedos = new Map();     // punteros apretados: id → {x, y}
   let movido = false, inicio = null, pellizco = null;
+  let pintar = null;           // (modo "elegir varias") arrastrar marca las zonas por las que pasás: { modo, ultima }
   const local = (ev) => { const r = cv.getBoundingClientRect(); return { x: ev.clientX - r.left, y: ev.clientY - r.top }; };
+  // Marca (o desmarca) todas las zonas que hay en la línea entre dos puntos de la pantalla
+  const pintarLinea = (a, b) => {
+    const paso = Math.max(2, camara.escala * 0.4);
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / paso));
+    for (let k = 0; k <= n; k++) {
+      const c = casillaEnPantalla(a.x + (b.x - a.x) * k / n, a.y + (b.y - a.y) * k / n);
+      if (!c) continue;
+      const i = c.y * MAPA_ANCHO + c.x;
+      if (i === pintar.ultima) continue;
+      pintar.ultima = i;
+      if (!pintar.modo) { pintar.modo = varias.has(i) ? "desmarcar" : "marcar"; avisoVarias = ""; }
+      marcarVarias(c.x, c.y, pintar.modo);
+    }
+  };
+  cv.addEventListener("contextmenu", (ev) => ev.preventDefault());   // el botón derecho sirve para mover el mapa
 
   cv.addEventListener("pointerdown", (ev) => {
     cv.setPointerCapture(ev.pointerId);
     dedos.set(ev.pointerId, local(ev));
-    if (dedos.size === 1) { movido = false; inicio = local(ev); }
+    if (dedos.size === 1) {
+      movido = false; inicio = local(ev);
+      // Con el botón izquierdo (o un dedo) se marca arrastrando; con el derecho o la rueda apretada se mueve el mapa
+      pintar = varias && !variasMover && ev.button === 0 ? { modo: null, ultima: -1 } : null;
+    } else pintar = null;   // dos dedos: mover y acercar
     pellizco = null;
   });
   cv.addEventListener("pointermove", (ev) => {
@@ -936,6 +957,7 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
     dedos.set(ev.pointerId, ahora);
     if (dedos.size === 1) {
       if (!movido && Math.abs(ahora.x - inicio.x) + Math.abs(ahora.y - inicio.y) < 6) return;
+      if (pintar && varias) { pintarLinea(movido ? antes : inicio, ahora); movido = true; return; }
       movido = true;
       camara.ox += ahora.x - antes.x;
       camara.oy += ahora.y - antes.y;
@@ -958,7 +980,9 @@ window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa
     if (!dedos.has(ev.pointerId)) return;
     dedos.delete(ev.pointerId);
     pellizco = null;
+    const pinto = pintar; pintar = null;
     if (dedos.size || movido || ev.type === "pointercancel") return;
+    if (ev.button !== 0 && !pinto) return;   // botón derecho sin mover: nada
     // Fue un toque sin mover: elegir la casilla
     const p = local(ev);
     const c = casillaEnPantalla(p.x, p.y);
@@ -1002,12 +1026,16 @@ function modoVarias(tipo) {
   $("mapa-info").innerHTML = infoCasilla();
 }
 
-// Por qué no se puede marcar esta zona ("" = se puede)
+// Por qué no se puede marcar esta zona ("" = se puede). Si el motivo es que ya no te da para más
+// (habitantes, recursos o barcos), deja motivoEsTope = true: al arrastrar solo se avisan esos.
+let motivoEsTope = false;
 function motivoNoMarcar(x, y) {
+  motivoEsTope = false;
+  const tope = (m) => { motivoEsTope = true; return m; };
   if (variasTipo === "explorar") {
     const p = puedeExplorar(x, y);
     if (!p.ok) return p.motivo;
-    if (varias.size >= libres()) return `Solo tenés ${libres()} ${plural(libres(), "habitante libre", "habitantes libres")}: no podés mandar más exploradores.`;
+    if (varias.size >= libres()) return tope(`Solo tenés ${libres()} ${plural(libres(), "habitante libre", "habitantes libres")}: no podés mandar más exploradores.`);
     return "";
   }
   // Ocupar: también vale si está pegada a otra zona marcada (se ocupan en orden, una detrás de otra)
@@ -1017,9 +1045,9 @@ function motivoNoMarcar(x, y) {
     const soloLejos = esTierra(x, y) && !duenoDe(x, y) && vista(x, y) && !esRutaComercial(x, y) && tiene(MAPA.tecOcupar);
     if (!(pegadaAMarcada && soloLejos)) return p.motivo;
   }
-  if (!alcanza(multiplicar(MAPA.ocupar, varias.size + 1))) return `No te alcanzan los recursos para ocupar ${varias.size + 1} zonas (cada una cuesta ${textoCosto(MAPA.ocupar)}).`;
+  if (!alcanza(multiplicar(MAPA.ocupar, varias.size + 1))) return tope(`No te alcanzan los recursos para ocupar ${varias.size + 1} zonas (cada una cuesta ${textoCosto(MAPA.ocupar)}).`);
   if (!pegadaAMarcada && porMar(x, y) && variasMar.size >= barcosListos()) {
-    return `Ya usaste todos tus barcos listos (${barcosListos()}) en las zonas marcadas: a esta solo se llega por mar.`;
+    return tope(`Ya usaste todos tus barcos listos (${barcosListos()}) en las zonas marcadas: a esta solo se llega por mar.`);
   }
   return "";
 }
@@ -1030,10 +1058,12 @@ function marcarUna(i) {
   if (variasTipo === "ocupar" && porMar(x, y) && !vecinas(x, y).some((c) => varias.has(c.y * MAPA_ANCHO + c.x))) variasMar.add(i);
 }
 
-function marcarVarias(x, y) {
+// modo: "alternar" (un toque: marca o desmarca), "marcar" o "desmarcar" (al arrastrar por encima de varias)
+function marcarVarias(x, y, modo = "alternar") {
   const i = y * MAPA_ANCHO + x;
-  avisoVarias = "";
-  if (varias.has(i)) {
+  if (modo === "alternar") avisoVarias = "";
+  const marcada = varias.has(i);
+  if (marcada && modo !== "marcar") {
     varias.delete(i); variasMar.delete(i);
     // (ocupar) las que solo se alcanzaban pasando por esta también se desmarcan
     if (variasTipo === "ocupar") {
@@ -1045,13 +1075,25 @@ function marcarVarias(x, y) {
       if (quedan.size < varias.size) avisoVarias = `También se desmarcaron ${varias.size - quedan.size} zona(s) que solo se alcanzaban pasando por esa.`;
       varias = quedan;
     }
-  }
-  else {
-    avisoVarias = motivoNoMarcar(x, y);
-    if (!avisoVarias) marcarUna(i);
-  }
+  } else if (!marcada && modo !== "desmarcar") {
+    const m = motivoNoMarcar(x, y);
+    if (!m) marcarUna(i);
+    else if (modo === "alternar" || (motivoEsTope && !avisoVarias)) avisoVarias = m;
+    else return;
+  } else return;
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
+}
+
+// Manda un explorador a cada zona que se pueda explorar (las más rápidas de ir primero), hasta quedarte sin habitantes libres
+function mandarTodosExploradores() {
+  const lista = capaMapa.explorables
+    .map((i) => ({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) }))
+    .filter((c) => puedeExplorar(c.x, c.y).ok)
+    .map((c) => ({ ...c, t: turnosViaje(c.x, c.y), d: distancia(MAPA.roma.x, MAPA.roma.y, c.x, c.y) }))
+    .sort((a, b) => a.t - b.t || a.d - b.d)
+    .slice(0, libres());
+  return explorarVarias(lista);
 }
 
 // Marca de una todas las zonas que se pueden y entran en pantalla (las más cercanas al centro primero)
@@ -1101,7 +1143,12 @@ function infoVarias() {
       <button data-accion="${accion}" ${n && ok && !estado.terminado ? "" : "disabled"}>${texto}</button>
       <button data-accion="marcar-todas" class="claro">✨ Marcar las de la pantalla</button>
       <button data-accion="varias-cancelar" class="claro">Cancelar</button>
-    </div>`;
+    </div>
+    <div class="fila">
+      <button data-accion="varias-mover" class="claro">${variasMover ? "🖌️ Volver a marcar arrastrando" : "✋ Arrastrar para mover el mapa"}</button>
+    </div>
+    <p class="ayuda">${variasMover ? "Ahora arrastrar mueve el mapa. Tocá las zonas de a una o volvé a marcar arrastrando."
+      : "Arrastrá por encima de las zonas para marcar muchas de una (si empezás en una marcada, desmarca). Para mover el mapa: arrastrá con el botón derecho o con dos dedos."}</p>`;
   const aviso = avisoVarias ? `<p class="motivo">${avisoVarias}</p>` : "";
   if (variasTipo === "ocupar") {
     return `<h3>🚩 Elegir varias zonas para ocupar</h3>
@@ -1115,6 +1162,7 @@ function infoVarias() {
   return `<h3>🧭 Elegir varias zonas para explorar</h3>
     <p>Tocá las zonas oscuras con borde dorado para marcarlas (tocá de nuevo para desmarcar). Cada una se lleva un habitante libre.</p>
     <p>Marcadas: <b>${n}</b> de ${libres()} ${plural(libres(), "habitante libre", "habitantes libres")}${n ? ` · vuelven en ${maxT} ${plural(maxT, "año", "años")} como mucho` : ""}.</p>
+    <div class="fila"><button data-accion="explorar-todos" ${libres() && capaMapa.explorables.length && !estado.terminado ? "" : "disabled"}>🧭 Mandar todos los exploradores posibles</button></div>
     ${aviso}${botones("explorar-varias", `🧭 Mandar ${n} ${plural(n, "explorador", "exploradores")}`, true)}`;
 }
 
@@ -1666,6 +1714,13 @@ document.addEventListener("click", (ev) => {
       }
       break;
     }
+    case "explorar-todos": {
+      const salen = mandarTodosExploradores();
+      modoVarias(null);
+      if (!salen) { abrirModal(`<h2>🧭 No salió ningún explorador</h2><p>No hay zonas para explorar o no tenés habitantes libres.</p><button data-accion="cerrar">Seguir</button>`); return; }
+      break;
+    }
+    case "varias-mover": variasMover = !variasMover; $("mapa-info").innerHTML = infoCasilla(); return;
     case "marcar-todas": if (varias) marcarTodasVarias(); return;
     case "varias-cancelar": modoVarias(null); return;
     case "ocupar": if (casillaElegida) ocupar(casillaElegida.x, casillaElegida.y); break;
