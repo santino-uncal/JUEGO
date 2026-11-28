@@ -221,6 +221,7 @@ const TECNOLOGIAS = {
 //   tecnologia:  la tecnología que hay que investigar (la última del período anterior)
 //   tecnologias: cuántas tecnologías del período anterior hay que tener ("todas" = el árbol entero)
 //   conquistas:  cuántos pueblos vecinos tenés que haber conquistado
+//   pueblos:     pueblos puntuales que sí o sí tenés que haber conquistado (ids de ENEMIGOS)
 //   costo:       lo que se paga al proclamarlo
 // efecto: bonus que da el período desde que llegás (igual que en las tecnologías).
 const PERIODOS = [
@@ -235,7 +236,7 @@ const PERIODOS = [
   { id: "imperio", nombre: "Imperio", icono: "🦅", titulo: "Emperador de Roma",
     eras: ["Los césares", "Alto Imperio", "Gloria de Roma", "Roma eterna"],
     desc: "Un general victorioso se corona emperador. Roma domina el Mediterráneo.",
-    requisitos: { tecnologia: "principado", tecnologias: "todas", conquistas: 2 },
+    requisitos: { tecnologia: "principado", tecnologias: "todas", conquistas: 2, pueblos: ["liga", "cartagineses"] },
     efecto: { ataque: 0.1, defensa: 0.1, tributo: 0.5 }, bonus: "Tu ejército pelea +10% mejor y los tributos suben +50%." },
 ];
 

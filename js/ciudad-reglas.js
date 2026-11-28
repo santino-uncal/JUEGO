@@ -1090,6 +1090,10 @@ function requisitosPeriodo() {
     const n = Object.values(estado.enemigos).filter((e) => !e.vivo).length;
     lista.push({ texto: `Conquistar ${r.conquistas} pueblos vecinos (llevás ${n})`, ok: n >= r.conquistas });
   }
+  for (const id of r.pueblos || []) {
+    const e = ENEMIGOS[id];
+    lista.push({ texto: `Conquistar ${e.icono} ${e.ciudad} (${e.nombre})`, ok: !estado.enemigos[id].vivo });
+  }
   if (r.costo) {
     const txt = Object.entries(r.costo).map(([k, v]) => `${v} ${RECURSOS[k].icono}`).join(" ");
     lista.push({ texto: `Pagar ${txt}`, ok: alcanza(r.costo) });
