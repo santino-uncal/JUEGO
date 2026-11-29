@@ -426,8 +426,7 @@ const ENEMIGOS = {
   // --- Ciudades independientes ---
   // Ciudades libres que no son de ningún pueblo. Su territorio es la ciudad y las casillas de alrededor
   // (se lo sacan al pueblo que estaba ahí al empezar la partida). Nunca atacan primero, no pelean con
-  // los otros pueblos y no hace falta conquistarlas para ganar. Se pueden conquistar o pueden unirse
-  // a Roma por la fama, como cualquier pueblo.
+  // los otros pueblos y no hace falta conquistarlas para ganar. Se pueden conquistar como cualquier pueblo.
   masaliotas: { nombre: "Masaliotas", independiente: true, ciudad: "Massalia", icono: "⛵", color: "#f5f0dc", x: 130, y: 191,
               fuerza: 12, crece: 0.8, muro: 0.75, cada: 8, botin: { oro: 120, comida: 40 }, tributo: { oro: 6 },
               desc: "Colonia griega independiente en la costa de la Galia. Comerciantes ricos, con buenas murallas." },
@@ -602,7 +601,7 @@ const ICONOS_CIUDAD = {
   independiente: "🛡️", // ciudades independientes que todavía no son tuyas
 };
 
-// Ciudades conquistadas: cuando tomás la capital de un pueblo (o se une a Roma por la fama),
+// Ciudades conquistadas: cuando tomás la capital de un pueblo (o anexás un vasallo),
 // esa ciudad pasa a ser tuya y podés construir en ella como en las que fundás.
 //   lotes:     terrenos con los que viene (filas de 5)
 //   lotePlaza: dónde está su plaza
@@ -628,6 +627,9 @@ const CIUDADES_PUEBLO = { defensa: 0.5, poder: 20, botin: 0.4, perdida: 0.25 };
 //   costoGanando: lo que cuesta si ya le tomaste más de la mitad de sus ciudades (contando la capital)
 //   tregua:       años en que ninguno de los dos puede volver a declarar la guerra
 const PAZ = { costo: 40, costoGanando: 12, tregua: 10 };
+
+// ⚔️ Declarar la guerra a un pueblo cuesta ⚖️ poder político (con fama sale más barato: ver FAMA.descuento).
+const DECLARAR_GUERRA = { poder: 20 };
 
 // Reinos vasallos: un pueblo que se somete a Roma sin perder su rey ni sus tierras.
 // Acepta si tu ejército es mucho más fuerte que el suyo, o si estás en guerra y ya le tomaste más de la mitad de sus ciudades.
@@ -674,16 +676,16 @@ const INMIGRACION = { costo: { oro: 20 }, habitantes: 3 };
 // Fama 🌟 (de 0 a 100): qué tan conocida es Roma en el mundo. Empieza en 0 y no baja sola.
 //   habitantesCada: llega 1 habitante más por año cada tantos puntos de fama (25 → con 50 de fama, +2)
 //   oroCada:        +1 de oro por año cada tantos puntos de fama (comerciantes que vienen a Roma)
-//   alianza:        desde esta fama, los pueblos en paz que conocés pueden unirse a Roma solos, sin pelear.
-//                   Solo se unen si su ejército es más chico que tu fama.
-//   probAlianza:    probabilidad por año y por pueblo con fama 100 (con menos fama, es menos)
+//   descuento:      con 100 de fama, declarar la guerra, quedarte con zonas, ocupar tierra de nadie y anexar
+//                   vasallos cuesta esta parte menos de ⚖️ poder político (0.5 = la mitad; con 50 de fama, 25% menos)
+//   apoyoCada:      el apoyo al que vuelve Roma sube 1 punto cada tantos puntos de fama (5 → con 100 de fama, +20)
 //   edificios:      fama que da terminar cada edificio
 //   sucesos:        cuánto suma o resta cada cosa que pasa
 const FAMA = {
   habitantesCada: 25,
   oroCada: 10,
-  alianza: 50,
-  probAlianza: 0.12,
+  descuento: 0.5,
+  apoyoCada: 5,
   edificios: { templo: 1, muralla: 1, acueducto: 2, foro: 2, anfiteatro: 3, termas: 3, coliseo: 15 },
   sucesos: {
     conquista: 10,    // tomás la capital de un pueblo

@@ -351,16 +351,19 @@ function puedeDeclararGuerra(id) {
   if (e.vasallo) return { ok: false, motivo: "Es tu reino vasallo: no se le puede declarar la guerra. Si querés sus tierras, anexalo." };
   if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
   if (enTregua(id)) return { ok: false, motivo: `Firmaron la paz: hay tregua por ${e.tregua - estado.turno} año${e.tregua - estado.turno > 1 ? "s" : ""} más.` };
+  if (!alcanza(costoGuerra())) return { ok: false, motivo: `Te falta ⚖️ poder político: declarar la guerra cuesta ${costoGuerra().poder} y tenés ${Math.floor(estado.rec.poder)}.` };
   return { ok: true };
 }
 
 function declararGuerra(id) {
   if (!puedeDeclararGuerra(id).ok) return false;
   const e = estado.enemigos[id];
+  const costo = costoGuerra();
+  pagar(costo);
   e.guerra = true;
   // Ellos también van a venir a pelear
   if (!e.proximo || e.proximo < estado.turno + 3) e.proximo = estado.turno + e.cada;
-  anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Ya podés atacar sus zonas pegadas a tu territorio.`, "mal");
+  anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Ya podés atacar sus zonas pegadas a tu territorio.`, "mal");
   return true;
 }
 
@@ -438,14 +441,14 @@ function puedeAnexar(id) {
   if (!esVasallo(id)) return { ok: false, motivo: "No es tu vasallo." };
   const faltan = VASALLAJE.anexarTras - aniosVasallo(id);
   if (faltan > 0) return { ok: false, motivo: `Todavía no confían en Roma: podés anexarlo en ${faltan} año${faltan > 1 ? "s" : ""}.` };
-  if (!alcanza({ poder: VASALLAJE.anexar })) return { ok: false, motivo: `Te falta ⚖️ poder político: cuesta ${VASALLAJE.anexar} y tenés ${Math.floor(estado.rec.poder)}.` };
+  if (!alcanza({ poder: costoAnexar() })) return { ok: false, motivo: `Te falta ⚖️ poder político: cuesta ${costoAnexar()} y tenés ${Math.floor(estado.rec.poder)}.` };
   return { ok: true };
 }
 
 // El vasallo pasa a ser parte de Roma, como si lo hubieras conquistado (pero sin pelear)
 function anexar(id) {
   if (!puedeAnexar(id).ok) return false;
-  pagar({ poder: VASALLAJE.anexar });
+  pagar({ poder: costoAnexar() });
   const e = estado.enemigos[id];
   const datos = ENEMIGOS[id];
   e.vivo = false;
@@ -559,14 +562,14 @@ function puedeOcupar(x, y) {
       ? `Solo se llega por mar: construí ${BARCOS.icono} ${BARCOS.plural.toLowerCase()} en la pestaña ⚔️ Ejército.`
       : "Tus barcos ya navegaron este año. El año que viene vuelven a estar listos." };
   }
-  if (!alcanza(MAPA.ocupar)) return { ok: false, motivo: "No te alcanzan los recursos." };
+  if (!alcanza(costoOcupar())) return { ok: false, motivo: "No te alcanzan los recursos." };
   return { ok: true };
 }
 
 function ocupar(x, y) {
   if (!puedeOcupar(x, y).ok) return false;
   if (porMar(x, y)) estado.barcosUsados = (estado.barcosUsados || 0) + 1;
-  pagar(MAPA.ocupar);
+  pagar(costoOcupar());
   estado.duenos[y * MAPA_ANCHO + x] = "roma";
   revelar(x, y, 1);
   anotar(`🚩 Ocupaste una zona de ${MAPA.terrenos[terreno(x, y)].nombre.toLowerCase()} que no era de nadie. Ahora es territorio romano.`, "bien");
@@ -581,7 +584,7 @@ function ocuparVarias(casillas) {
     const p = puedeOcupar(x, y);
     if (!p.ok) { fallan++; motivo = motivo || p.motivo; continue; }
     if (porMar(x, y)) estado.barcosUsados = (estado.barcosUsados || 0) + 1;
-    pagar(MAPA.ocupar);
+    pagar(costoOcupar());
     estado.duenos[y * MAPA_ANCHO + x] = "roma";
     revelar(x, y, 1);
     ocupadas++;
@@ -605,9 +608,9 @@ function esRutaComercial(x, y) {
 function costoZona(x, y) {
   const id = duenoDe(x, y);
   const veces = ENEMIGOS[id].costoPoder || 1;
-  if (esCapital(x, y) === id) return { poder: veces * Math.min(MAPA.poder.maxCapital, MAPA.poder.capital + MAPA.poder.porZona * (zonasDe(id) - 1)) };
-  if (ciudadEnemigaEn(x, y)) return { poder: veces * CIUDADES_PUEBLO.poder };
-  return { poder: veces * MAPA.poder.zona };
+  if (esCapital(x, y) === id) return conFama({ poder: veces * Math.min(MAPA.poder.maxCapital, MAPA.poder.capital + MAPA.poder.porZona * (zonasDe(id) - 1)) });
+  if (ciudadEnemigaEn(x, y)) return conFama({ poder: veces * CIUDADES_PUEBLO.poder });
+  return conFama({ poder: veces * MAPA.poder.zona });
 }
 
 // Defensa de una zona: la capital la defiende todo el ejército que está en casa (con murallas);
@@ -760,7 +763,7 @@ const apoyo = () => (estado.apoyo === undefined ? APOYO.inicio : estado.apoyo);
 
 // El apoyo al que vuelve Roma con el tiempo: la base más lo que dan los edificios y tecnologías
 function apoyoBase() {
-  let b = APOYO.base + efecto("apoyo");
+  let b = APOYO.base + efecto("apoyo") + Math.floor(fama() / FAMA.apoyoCada);
   for (const l of todosLotes()) if (l && l.falta === 0) b += APOYO.edificios[l.tipo] || 0;
   return limitarApoyo(b);
 }
@@ -792,26 +795,16 @@ function cambiarFama(n) {
   return real ? ` (${real > 0 ? "+" : ""}${real} 🌟 fama)` : "";
 }
 
-// Con mucha fama, los pueblos en paz que conocés pueden pedir unirse a Roma
-function alianzasPorFama() {
-  if (fama() < FAMA.alianza) return;
-  const prob = FAMA.probAlianza * (fama() - FAMA.alianza) / (100 - FAMA.alianza);
-  for (const id in estado.enemigos) {
-    const e = estado.enemigos[id];
-    if (!e.vivo || e.guerra || e.marcha || !descubierto(id) || e.fuerza >= fama()) continue;
-    if (Math.random() >= prob) continue;
-    const datos = ENEMIGOS[id];
-    e.vivo = false;
-    e.proximo = null;
-    const zonas = zonasDe(id);
-    const mapas = heredarMapas(id);
-    estado.duenos = estado.duenos.map((d) => (d === id ? "roma" : d));
-    revelarTerritorio();
-    sumarCiudadesDelPueblo(id);
-    anotar(`🤝 ¡La fama de Roma llegó a ${datos.ciudad}! Los ${datos.nombre.toLowerCase()} se unen a Roma sin pelear: sus ${zonas} zonas pasan a ser tuyas, te pagan tributo y ya podés construir en ${datos.ciudad}.${mapas}${cambiarApoyo(APOYO.sucesos.zona)}`, "bien");
-    return;   // como mucho uno por año
-  }
+// La fama abarata el ⚖️ poder político de guerras y anexiones (con 100 de fama, FAMA.descuento menos)
+const descuentoFama = () => FAMA.descuento * fama() / 100;
+function conFama(costo) {
+  const c = { ...costo };
+  if (c.poder) c.poder = Math.max(1, Math.round(c.poder * (1 - descuentoFama())));
+  return c;
 }
+const costoGuerra = () => conFama(DECLARAR_GUERRA);
+const costoOcupar = () => conFama(MAPA.ocupar);
+const costoAnexar = () => conFama({ poder: VASALLAJE.anexar }).poder;
 
 // ---------- Acciones del gobierno ----------
 
@@ -1916,7 +1909,6 @@ function terminarTurno() {
     }
   }
   if (!estado.terminado) guerrasEntrePueblos();
-  alianzasPorFama();
   estado.cansadas = {};
   estado.marchas = 0;
   estado.barcosUsados = 0;
