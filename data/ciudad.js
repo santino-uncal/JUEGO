@@ -502,7 +502,22 @@ const ATAQUES_ENEMIGOS = { probZona: 0.5, zonasExtra: 1, probCercana: 0.6, ejerc
 //   bajasDerrota: qué parte de tus soldados mueren si perdés la batalla
 //   golpeDerrota: aunque pierdas, qué parte del ejército rival cae (0.25 = un cuarto)
 //   destruido:   si lo derrotás, qué parte de esos soldados no vuelve nunca (el resto vuelve a su casa)
-const EJERCITOS_RIVALES = { velocidad: 4, bonusCasa: 0.2, bajasDerrota: 0.6, golpeDerrota: 0.25, destruido: 0.8 };
+// Marcador de cada guerra (cuadro de abajo a la derecha): va de -100 a +100 y arranca en 0.
+// Cuánto suma (o resta) cada cosa que pasa en la guerra:
+const MARCADOR_GUERRA = {
+  zona: 8,            // le ganás una zona
+  ciudad: 20,         // le tomás una ciudad
+  derrota: -10,       // perdés un ataque
+  campo: 20,          // derrotás a su ejército en el camino
+  campoDerrota: -10,  // salís a pelear su ejército y perdés
+  rechazoZona: 12,    // te quieren quitar una zona y los echás
+  zonaPerdida: -15,   // te quitan zonas
+  rechazo: 15,        // rechazás un ataque a una ciudad tuya
+  saqueoCiudad: -20,  // te saquean una ciudad fundada
+  saqueoRoma: -30,    // te saquean Roma
+};
+
+const EJERCITOS_RIVALES ={ velocidad: 4, bonusCasa: 0.2, bajasDerrota: 0.6, golpeDerrota: 0.25, destruido: 0.8 };
 
 // Guerras entre los otros pueblos: cada año, cada pueblo puede invadir a un vecino con el que tiene frontera.
 // Nunca toman la capital del otro: solo le sacan zonas (así ningún pueblo desaparece, salvo que lo conquistes vos).

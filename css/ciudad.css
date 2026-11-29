@@ -224,3 +224,18 @@ body.solo-mapa #panel, body.solo-mapa #alertas, body.solo-mapa .vistas,
 body.solo-mapa #recursos, body.solo-mapa #btn-partidas, body.solo-mapa #btn-nueva,
 body.solo-mapa #mapa-info button, body.solo-mapa #btn-varias, body.solo-mapa #btn-varias-ocupar { display: none; }
 .mapa-zoom button.activo { background: #d4a017; color: #2a231b; box-shadow: 0 0 0 2px #fff; }
+
+/* Cuadro de abajo a la derecha: cómo va cada guerra */
+#marcador-guerra { position: fixed; right: 12px; bottom: 12px; z-index: 50; width: 250px; max-height: 45vh; overflow-y: auto;
+  background: #fffaf0; border: 2px solid #7a1f1f; border-radius: 10px; box-shadow: 0 4px 14px rgba(0,0,0,.3); padding: 8px 10px; font-size: 13px; }
+#marcador-guerra h4 { margin: 0 0 6px; font-size: 14px; color: #7a1f1f; }
+#marcador-guerra .guerra { margin-bottom: 8px; }
+#marcador-guerra .guerra:last-child { margin-bottom: 0; }
+#marcador-guerra .renglon { display: flex; justify-content: space-between; gap: 6px; }
+#marcador-guerra .barra { position: relative; height: 8px; background: #e6dccb; border-radius: 4px; margin-top: 3px; overflow: hidden; }
+#marcador-guerra .barra::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #555; }
+#marcador-guerra .relleno { position: absolute; top: 0; bottom: 0; }
+#marcador-guerra .ganando { color: #22783a; }
+#marcador-guerra .perdiendo { color: #b02a2a; }
+#marcador-guerra .empatando { color: #7a6a4a; }
+body.solo-mapa #marcador-guerra { display: none; }

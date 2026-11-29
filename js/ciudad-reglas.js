@@ -362,6 +362,7 @@ function declararGuerra(id) {
   const costo = costoGuerra(id);
   pagar(costo);
   e.guerra = true;
+  e.marcador = 0;
   // Ellos también van a venir a pelear
   if (!e.proximo || e.proximo < estado.turno + 3) e.proximo = estado.turno + e.cada;
   anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
@@ -605,6 +606,7 @@ function ayudarAliado(id, modo) {
     anotar(`💰 Mandás ${textoRecursos(ALIANZA.ayudaOro)} a ${pueblo(id)} para pagar soldados contra ${pueblo(contra)}: su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte.${cambiarRelacion(id, ALIANZA.ayudar)}`, "bien");
   } else {
     const ec = estado.enemigos[contra];
+    if (!ec.guerra) ec.marcador = 0;
     ec.guerra = true;
     if (!ec.proximo || ec.proximo < estado.turno + 3) ec.proximo = estado.turno + ec.cada;
     anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
@@ -1651,6 +1653,7 @@ function atacarZona(x, y, envio, forzada = false) {
     for (const rec in datos.botin) botin[rec] = Math.round(datos.botin[rec] * CIUDADES_PUEBLO.botin);
     for (const rec in botin) estado.rec[rec] += botin[rec];
     sumarCiudadConquistada(id, estado, otraCiudad.k);
+    sumarMarcador(id, MARCADOR_GUERRA.ciudad);
     let texto = `🏰 ¡Tomaste ${lugar}! La ciudad${alrededor ? ` y ${alrededor} zona${alrededor > 1 ? "s" : ""} de alrededor pasan` : " pasa"} a ser de Roma y ya podés construir en ella. Botín: ${textoRecursos(botin)}.`;
     texto += ` Ya le tomaste ${ciudadesTomadas(id)} de sus ${totalCiudades(id)} ciudades a ${pueblo(id)}.`;
     if (esPuertaRuta(x, y)) texto += ` 🐫 ¡Ahora controlás el comienzo de la ${RUTAS_COMERCIALES.nombre}! Las caravanas te dejan +${RUTAS_COMERCIALES.oro} 💰 por año.`;
@@ -1660,6 +1663,7 @@ function atacarZona(x, y, envio, forzada = false) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
     estado.duenos[y * MAPA_ANCHO + x] = "roma";
     revelar(x, y, 1);
+    sumarMarcador(id, MARCADOR_GUERRA.zona);
     e.fuerza = Math.max(1, e.fuerza * (1 - MAPA.perdidaZona));
     const botin = {};
     for (const rec in datos.botin) botin[rec] = Math.round(datos.botin[rec] * MAPA.botinZona);
@@ -1667,6 +1671,7 @@ function atacarZona(x, y, envio, forzada = false) {
     anotar(`🚩 ¡Ganaste ${lugar}! Ahora es territorio romano. Botín: ${textoRecursos(botin)}.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.zona)}${cambiarFama(FAMA.sucesos.zona)}`, "bien");
   } else {
     muertos = aplicarBajas(grupo, 0.75);
+    sumarMarcador(id, MARCADOR_GUERRA.derrota);
     e.fuerza = Math.max(1, e.fuerza * (1 - r.perdidaGanador * 0.8));
     // Los barcos de guerra cuidan a las trirremes, pero algunos se hunden
     const hundidos = Math.max(0, Math.min(naves, Math.ceil(naves * BARCOS.hundidos) - deGuerra * BARCOS_GUERRA.protege));
@@ -1864,6 +1869,20 @@ function defenderse(id) {
   return defenderRoma(id);
 }
 
+// ---------- Marcador de cada guerra ----------
+// Va de -100 (vas perdiendo feo) a +100 (vas ganando por mucho). Arranca en 0 cuando empieza la guerra.
+const marcador = (id) => Math.round(estado.enemigos[id].marcador || 0);
+function sumarMarcador(id, n) {
+  const e = estado.enemigos[id];
+  if (!e) return;
+  e.marcador = Math.max(-100, Math.min(100, (e.marcador || 0) + n));
+}
+// Guerras que tenés ahora (sin contar vasallos ni aliados)
+const guerrasActivas = () => Object.keys(estado.enemigos).filter((id) => {
+  const e = estado.enemigos[id];
+  return e.vivo && e.guerra && !e.vasallo && !e.alianza;
+});
+
 // ---------- Ejércitos rivales en el mapa ----------
 
 // Casilla a la que va un ejército enemigo
@@ -1981,11 +2000,13 @@ function combatirMarcha(id, envio) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
     e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.destruido);
     e.marcha = null;
+    sumarMarcador(id, MARCADOR_GUERRA.campo);
     // Hasta que se rearmen, tardan como después de cualquier ataque
     e.proximo = estado.turno + e.cada + Math.floor(azar(-1, 2));
     anotar(`🏆 ¡Saliste al encuentro del ejército de ${pueblo(id)} en ${lugar} y lo derrotaste! Los que quedaron vivos huyen a su casa. Perdiste ${muertos} de ${total} soldados.${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else {
     muertos = aplicarBajas(grupo, R.bajasDerrota);
+    sumarMarcador(id, MARCADOR_GUERRA.campoDerrota);
     m.fuerza = Math.max(1, Math.round(m.fuerza * (1 - R.golpeDerrota)));
     e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.golpeDerrota);
     anotar(`💀 Saliste a frenar al ejército de ${pueblo(id)} en ${lugar} y perdiste. Volvieron ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
@@ -2071,10 +2092,12 @@ function defenderZona(id, x, y) {
   const r = choque(poderDefensaZona(x, y), atacantes);
   if (r.ganaA) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.5);
+    sumarMarcador(id, MARCADOR_GUERRA.rechazoZona);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
     anotar(`🛡️ ¡Los ${datos.nombre.toLowerCase()} quisieron quitarte una zona y los echaste! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo / 2)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else {
     aplicarBajas(estado.ejercito, 0.2);
+    sumarMarcador(id, MARCADOR_GUERRA.zonaPerdida);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.2);
     estado.duenos[y * MAPA_ANCHO + x] = id;
     // Avanzan: se quedan también con zonas tuyas pegadas (sin ciudad)
@@ -2099,11 +2122,13 @@ function defenderColonia(id, ciudad) {
   const r = choque(poderDefensa(ciudad), atacantes);
   if (r.ganaA) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.7);
+    sumarMarcador(id, MARCADOR_GUERRA.rechazo);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
     anotar(`🛡️ ¡${nombre} rechazó a los ${datos.nombre.toLowerCase()}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
     return;
   }
   aplicarBajas(estado.ejercito, 0.3);
+  sumarMarcador(id, MARCADOR_GUERRA.saqueoCiudad);
   e.fuerza = Math.max(1, e.fuerza - atacantes * 0.3);
   for (const rec of ["comida", "madera", "piedra", "oro"]) estado.rec[rec] = Math.floor(estado.rec[rec] * 0.75);
   const perdidos = Math.min(estado.habitantes - 1, Math.ceil(estado.habitantes * 0.1));
@@ -2129,6 +2154,7 @@ function defenderRoma(id) {
 
   if (r.ganaA) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.7);
+    sumarMarcador(id, MARCADOR_GUERRA.rechazo);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
     anotar(`🛡️ ¡Rechazaste a los ${datos.nombre.toLowerCase()}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else if (r.b >= r.a * ATAQUES_ENEMIGOS.aplastante) {
@@ -2139,6 +2165,7 @@ function defenderRoma(id) {
     anotar(`💀 ¡Los ${datos.nombre.toLowerCase()} arrasaron con tus defensas y tomaron Roma! Tu reinado terminó.`, "mal");
   } else {
     aplicarBajas(estado.ejercito, 0.5);
+    sumarMarcador(id, MARCADOR_GUERRA.saqueoRoma);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.3);
     estado.saqueos++;
     for (const rec of ["comida", "madera", "piedra", "oro"]) estado.rec[rec] = Math.floor(estado.rec[rec] / 2);
@@ -2237,6 +2264,7 @@ function terminarTurno() {
       e.cada = Math.max(5, e.cada - 1);
       e.proximo = estado.turno + e.cada + Math.floor(azar(-1, 2));
     } else if (!e.marcha && e.proximo && estado.turno >= e.proximo - 2 && !enTregua(id)) {
+      if (!e.guerra) e.marcador = 0;
       if (!e.guerra) anotar(`⚔️ ¡${mayuscula(pueblo(id))} le ${verbo(id, "declaran", "declara")} la guerra a Roma!${cambiarRelacion(id, RELACIONES.sucesos.teDeclaran)}`, "mal");
       e.guerra = true;
       e.marcha = { fuerza: Math.round(e.fuerza * 0.6), llega: e.proximo, objetivo: elegirObjetivo(id) };

@@ -1735,6 +1735,7 @@ function dibujarTodo() {
   cambiarVista(vistaActual);
   dibujarPanel();
   dibujarLog();
+  dibujarMarcador();
   $("btn-turno").disabled = estado.terminado;
 
   // Botón de inmigración: muestra el precio y, si no se puede, por qué
@@ -1743,6 +1744,31 @@ function dibujarTodo() {
   boton.disabled = estado.terminado || !inm.ok;
   boton.innerHTML = `📣 Incitar inmigración <small>(${INMIGRACION.costo.oro} 💰 → +${INMIGRACION.habitantes} 👥)</small>` +
     (inm.ok ? "" : `<br><small>${inm.motivo}</small>`);
+}
+
+// Cuadro de abajo a la derecha: cómo va cada guerra (de -100% a +100%)
+function dibujarMarcador() {
+  let caja = $("marcador-guerra");
+  if (!caja) {   // por si el navegador tenía guardada una página vieja sin el cuadro
+    caja = document.createElement("div");
+    caja.id = "marcador-guerra";
+    document.body.appendChild(caja);
+  }
+  const guerras = soloMapa || estado.terminado ? [] : guerrasActivas();
+  caja.classList.toggle("oculto", !guerras.length);
+  if (!guerras.length) return;
+  caja.innerHTML = `<h4>⚔️ Cómo va la guerra</h4>` + guerras.map((id) => {
+    const p = marcador(id);
+    const clase = p > 0 ? "ganando" : p < 0 ? "perdiendo" : "empatando";
+    const texto = p > 0 ? "Ganando" : p < 0 ? "Perdiendo" : "Empatando";
+    const color = p > 0 ? "#2e9e4f" : "#c0392b";
+    // La barra sale del medio: a la derecha (verde) si vas ganando, a la izquierda (roja) si vas perdiendo
+    const relleno = p >= 0 ? `left:50%;width:${p / 2}%` : `right:50%;width:${-p / 2}%`;
+    return `<div class="guerra" title="Sube cuando ganás batallas, zonas y ciudades; baja cuando perdés.">
+      <div class="renglon"><span>${ENEMIGOS[id].icono} ${ENEMIGOS[id].nombre}</span>
+        <b class="${clase}">${texto} ${p > 0 ? "+" : ""}${p}%</b></div>
+      <div class="barra"><div class="relleno" style="${relleno};background:${color}"></div></div></div>`;
+  }).join("");
 }
 
 $("btn-inmigracion").addEventListener("click", () => {
