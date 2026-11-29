@@ -349,6 +349,7 @@ function puedeDeclararGuerra(id) {
   if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
   if (e.guerra) return { ok: false, motivo: "Ya están en guerra." };
   if (e.vasallo) return { ok: false, motivo: "Es tu reino vasallo: no se le puede declarar la guerra. Si querés sus tierras, anexalo." };
+  if (e.alianza) return { ok: false, motivo: "Es tu aliado. Para pelear con ellos, primero tenés que romper la alianza." };
   if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
   if (enTregua(id)) return { ok: false, motivo: `Firmaron la paz: hay tregua por ${e.tregua - estado.turno} año${e.tregua - estado.turno > 1 ? "s" : ""} más.` };
   if (!alcanza(costoGuerra())) return { ok: false, motivo: `Te falta ⚖️ poder político: declarar la guerra cuesta ${costoGuerra().poder} y tenés ${Math.floor(estado.rec.poder)}.` };
@@ -427,6 +428,7 @@ function hacerVasallo(id) {
   const e = estado.enemigos[id];
   pagar({ poder: VASALLAJE.costo });
   e.vasallo = estado.turno;
+  e.alianza = null;
   e.guerra = false;
   e.marcha = null;
   e.proximo = null;
@@ -472,6 +474,173 @@ function alcanzable(x, y) {
 }
 // Se llega solo por mar: hacen falta barcos para llevar a los soldados
 const porMar = (x, y) => !pegadaAMi(x, y);
+
+
+// ---------- Alianzas ----------
+
+const esAliado = (id) => !!(estado.enemigos[id] && estado.enemigos[id].vivo && estado.enemigos[id].alianza);
+const amistad = (id) => (esAliado(id) ? estado.enemigos[id].alianza.amistad : 0);
+const aliados = () => Object.keys(estado.enemigos).filter(esAliado);
+
+// Suma o resta amistad con un aliado y lo cuenta en la crónica
+function cambiarAmistad(id, n) {
+  if (!n || !esAliado(id)) return "";
+  const a = estado.enemigos[id].alianza;
+  const antes = a.amistad;
+  a.amistad = Math.max(0, Math.min(100, Math.round(antes + n)));
+  const real = a.amistad - antes;
+  return real ? ` (${real > 0 ? "+" : ""}${real} 🤝 amistad)` : "";
+}
+
+function puedeAliarse(id) {
+  const e = estado.enemigos[id];
+  if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (e.alianza) return { ok: false, motivo: "Ya son tus aliados." };
+  if (e.vasallo) return { ok: false, motivo: "Es tu vasallo." };
+  if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
+  if (e.guerra) return { ok: false, motivo: "Están en guerra con Roma: primero firmá la paz." };
+  if (e.marcha) return { ok: false, motivo: "Su ejército está en marcha contra Roma." };
+  if ((e.sinAlianza || 0) > estado.turno) return { ok: false, motivo: `No confían en Roma desde que se rompió la alianza: esperá ${e.sinAlianza - estado.turno} año${e.sinAlianza - estado.turno > 1 ? "s" : ""}.` };
+  if (!alcanza(costoAlianza())) return { ok: false, motivo: `Te falta ⚖️ poder político: la alianza cuesta ${costoAlianza().poder} y tenés ${Math.floor(estado.rec.poder)}.` };
+  return { ok: true };
+}
+
+function aliarse(id) {
+  if (!puedeAliarse(id).ok) return false;
+  const e = estado.enemigos[id];
+  const costo = costoAlianza();
+  pagar(costo);
+  e.alianza = { desde: estado.turno, amistad: ALIANZA.amistadInicial };
+  e.proximo = null;   // los aliados no atacan a Roma
+  anotar(`🤝 ¡Roma y ${pueblo(id)} firman una alianza! Pagaste ${costo.poder} ⚖️. No te van a atacar y, si son buenos amigos, te ayudan en tus guerras. Cuidá la amistad con regalos.`, "bien");
+  return true;
+}
+
+function puedeRegalar(id, tipo) {
+  if (!esAliado(id)) return { ok: false, motivo: "No es tu aliado." };
+  const a = estado.enemigos[id].alianza;
+  const R = ALIANZA.regalos[tipo];
+  if (tipo === "mapas" && a.mapas) return { ok: false, motivo: "Ya compartieron los mapas." };
+  if (a.regalo === estado.turno) return { ok: false, motivo: "Ya les hiciste un regalo este año." };
+  if (a.amistad >= 100) return { ok: false, motivo: "La amistad ya está al máximo." };
+  if (R.costo && !alcanza(R.costo)) return { ok: false, motivo: `No te alcanza: cuesta ${textoRecursos(R.costo)}.` };
+  return { ok: true };
+}
+
+function regalar(id, tipo) {
+  if (!puedeRegalar(id, tipo).ok) return false;
+  const a = estado.enemigos[id].alianza;
+  const R = ALIANZA.regalos[tipo];
+  a.regalo = estado.turno;
+  if (R.costo) pagar(R.costo);
+  let texto;
+  if (tipo === "mapas") {
+    a.mapas = true;
+    texto = `🗺️ Roma y ${pueblo(id)} se muestran sus mapas.${heredarMapas(id) || " Sus mapas no muestran nada que no conocieras."}`;
+  } else {
+    texto = `${R.icono} ${verbo(id, "Les", "Le")} regalás ${textoRecursos(R.costo)} a ${pueblo(id)}.`;
+  }
+  anotar(texto + cambiarAmistad(id, R.amistad), "bien");
+  return true;
+}
+
+function romperAlianza(id) {
+  if (!esAliado(id)) return false;
+  const e = estado.enemigos[id];
+  e.alianza = null;
+  e.sinAlianza = estado.turno + ALIANZA.espera;
+  if (ENEMIGOS[id].primerAtaque) e.proximo = estado.turno + e.cada;
+  anotar(`💔 Roma rompe su alianza con ${pueblo(id)}. El mundo ve que Roma no cumple su palabra.${cambiarFama(ALIANZA.romper)}`, "mal");
+  return true;
+}
+
+// Cuando otro pueblo invade a un aliado, te pide ayuda.
+// modo: "guerra" (le declarás la guerra al invasor sin pagar poder político) u "oro" (pagás soldados para ellos)
+function puedeAyudar(id, modo) {
+  if (!esAliado(id) || !estado.enemigos[id].alianza.pedido) return { ok: false, motivo: "No te pidieron ayuda." };
+  if (modo === "oro") {
+    if (!alcanza(ALIANZA.ayudaOro)) return { ok: false, motivo: `No te alcanza: cuesta ${textoRecursos(ALIANZA.ayudaOro)}.` };
+    return { ok: true };
+  }
+  const contra = estado.enemigos[id].alianza.pedido.contra;
+  const ec = estado.enemigos[contra];
+  if (!ec.vivo) return { ok: false, motivo: "Ese pueblo ya es tuyo." };
+  if (ec.guerra) return { ok: false, motivo: "Ya estás en guerra con ellos." };
+  if (ec.alianza) return { ok: false, motivo: "El invasor también es tu aliado." };
+  if (ec.vasallo) return { ok: false, motivo: "El invasor es tu vasallo." };
+  if (enTregua(contra)) return { ok: false, motivo: "Tenés una tregua con el invasor." };
+  return { ok: true };
+}
+
+function ayudarAliado(id, modo) {
+  if (!puedeAyudar(id, modo).ok) return false;
+  const e = estado.enemigos[id];
+  const contra = e.alianza.pedido.contra;
+  e.alianza.pedido = null;
+  if (modo === "oro") {
+    pagar(ALIANZA.ayudaOro);
+    e.fuerza *= 1 + ALIANZA.ayudaFuerza;
+    anotar(`💰 Mandás ${textoRecursos(ALIANZA.ayudaOro)} a ${pueblo(id)} para pagar soldados contra ${pueblo(contra)}: su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte.${cambiarAmistad(id, ALIANZA.ayudar)}`, "bien");
+  } else {
+    const ec = estado.enemigos[contra];
+    ec.guerra = true;
+    if (!ec.proximo || ec.proximo < estado.turno + 3) ec.proximo = estado.turno + ec.cada;
+    anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarAmistad(id, ALIANZA.ayudar)}`, "mal");
+  }
+  return true;
+}
+
+// Un aliado invadido por otro pueblo le pide ayuda a Roma (lo llama guerrasEntrePueblos)
+function pedirAyuda(id, contra) {
+  if (!esAliado(id) || esAliado(contra)) return;
+  const a = estado.enemigos[id].alianza;
+  if (a.pedido) return;
+  if (estado.enemigos[contra].guerra) {
+    anotar(`🤝 ${mayuscula(pueblo(contra))} ${verbo(contra, "invadieron", "invadió")} a tus aliados, ${pueblo(id)}: ¡ahora pelean contra un enemigo en común!`);
+    return;
+  }
+  a.pedido = { contra, hasta: estado.turno + ALIANZA.pedido };
+  anotar(`🆘 ¡${mayuscula(pueblo(id))} te ${verbo(id, "piden", "pide")} ayuda! ${mayuscula(pueblo(contra))} los ${verbo(contra, "invadieron", "invadió")}. Tenés ${ALIANZA.pedido} años para ayudarlos (pestaña 🗺️ Vecinos): declarándole la guerra al invasor o mandándoles oro.`, "mal");
+}
+
+// Lo que pasa con los aliados cada año
+function aliadosDelAnio() {
+  for (const id of aliados()) {
+    const e = estado.enemigos[id];
+    const a = e.alianza;
+    // No los ayudaste a tiempo
+    if (a.pedido && estado.turno >= a.pedido.hasta) {
+      a.pedido = null;
+      anotar(`😞 ${mayuscula(pueblo(id))} ${verbo(id, "esperaron", "esperó")} la ayuda de Roma y nunca llegó.${cambiarAmistad(id, ALIANZA.ignorar)}`, "mal");
+    }
+    a.amistad = Math.max(0, a.amistad - ALIANZA.baja);
+    if (a.amistad <= 0) {
+      e.alianza = null;
+      e.sinAlianza = estado.turno + ALIANZA.espera;
+      anotar(`💔 La amistad con ${pueblo(id)} se terminó: ya no son tus aliados.`, "mal");
+      continue;
+    }
+    // Te ayudan en tus guerras: atacan a uno de tus enemigos
+    if (a.amistad >= ALIANZA.ayuda) {
+      const enemigos = Object.keys(estado.enemigos).filter((o) => o !== id && estado.enemigos[o].vivo && estado.enemigos[o].guerra);
+      if (enemigos.length && Math.random() < ALIANZA.probAyuda * a.amistad / 100) {
+        const o = enemigos[Math.floor(Math.random() * enemigos.length)];
+        const eo = estado.enemigos[o];
+        const golpe = azar(ALIANZA.golpe[0], ALIANZA.golpe[1]);
+        eo.fuerza = Math.max(1, eo.fuerza * (1 - golpe));
+        if (eo.marcha) eo.marcha.fuerza = Math.max(1, Math.round(eo.marcha.fuerza * (1 - golpe)));
+        anotar(`🤝 ¡Tus aliados, ${pueblo(id)}, ${verbo(id, "atacan", "ataca")} a ${pueblo(o)} para ayudar a Roma! Su ejército pierde un ${Math.round(golpe * 100)}%${eo.marcha ? ", también el que marcha contra vos" : ""}.`, "bien");
+      }
+    }
+    // Los muy amigos a veces te mandan un regalo
+    if (a.amistad >= ALIANZA.amigos && Math.random() < ALIANZA.regaloAliado) {
+      const regalo = {};
+      for (const r in ENEMIGOS[id].tributo) regalo[r] = ENEMIGOS[id].tributo[r] * ALIANZA.regaloVeces;
+      for (const r in regalo) estado.rec[r] += regalo[r];
+      anotar(`🎁 ¡Tus amigos, ${pueblo(id)}, te mandan un regalo: ${textoRecursos(regalo)}!`, "bien");
+    }
+  }
+}
 
 // ---------- Barcos ----------
 
@@ -805,6 +974,7 @@ function conFama(costo) {
 const costoGuerra = () => conFama(DECLARAR_GUERRA);
 const costoOcupar = () => conFama(MAPA.ocupar);
 const costoAnexar = () => conFama({ poder: VASALLAJE.anexar }).poder;
+const costoAlianza = () => conFama({ poder: ALIANZA.costo });
 
 // ---------- Acciones del gobierno ----------
 
@@ -1704,6 +1874,7 @@ function guerrasEntrePueblos() {
     ep.fuerza = Math.max(1, ep.fuerza * (1 - G.perdidaPerdedor));
     const conocidos = descubierto(a) || descubierto(b);
     const invadio = `⚔️ ${mayuscula(pueblo(a))} ${verbo(a, "invadieron", "invadió")} a ${pueblo(b)}`;
+    pedirAyuda(b, a);
     if (!r.ganaA) {
       if (conocidos) anotar(`${invadio}, pero ${verbo(a, "perdieron", "perdió")} la batalla.`);
       continue;
@@ -1891,7 +2062,7 @@ function terminarTurno() {
     if (!e.vivo) continue;
     const datos = ENEMIGOS[id];
     e.fuerza += datos.crece;
-    if (e.vasallo) continue;   // los vasallos no atacan a Roma
+    if (e.vasallo || e.alianza) continue;   // los vasallos y los aliados no atacan a Roma
     if (e.marcha && estado.turno >= e.marcha.llega) {
       defenderse(id);
       if (estado.terminado) break;
@@ -1908,7 +2079,7 @@ function terminarTurno() {
       }
     }
   }
-  if (!estado.terminado) guerrasEntrePueblos();
+  if (!estado.terminado) { guerrasEntrePueblos(); aliadosDelAnio(); }
   estado.cansadas = {};
   estado.marchas = 0;
   estado.barcosUsados = 0;

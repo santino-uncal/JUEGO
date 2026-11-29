@@ -653,6 +653,50 @@ const MARCHA_FORZADA = { maximo: 2, comida: 2, cansancio: 0.1, descanso: 2, desc
 
 const VASALLAJE = { costo: 25, veces: 2, tributo: 0.5, anexar: 40, anexarTras: 5, fama: 5 };
 
+// 🤝 Alianzas: un pueblo en paz se hace amigo de Roma. No te ataca, te ayuda en tus guerras y vos lo ayudás en las suyas.
+// La 🤝 amistad (0 a 100) baja un poco cada año: cuidala con regalos y ayudándolos. Si llega a 0, la alianza se rompe sola.
+//   costo:          ⚖️ poder político que cuesta proponer la alianza (con fama sale más barato, ver FAMA.descuento)
+//   amistadInicial: con cuánta amistad empieza
+//   baja:           amistad que se pierde por año
+//   regalos:        lo que les podés regalar (uno por año por aliado). "amistad": cuánto sube.
+//                   Los mapas se comparten una sola vez: ellos ven los tuyos y vos los suyos.
+//   ayuda:          desde esta amistad, te ayudan en tus guerras
+//   probAyuda:      chance por año de que ataquen a tu enemigo, con amistad 100 (con menos amistad, menos)
+//   golpe:          parte del ejército enemigo que destruyen cuando te ayudan (entre el primero y el segundo número)
+//   pedido:         años que tenés para ayudarlos cuando otro pueblo los invade
+//   ayudaOro:       lo que cuesta mandarles oro para su ejército
+//   ayudaFuerza:    cuánto más fuerte se hace su ejército con tu oro (0.25 = +25%)
+//   ayudar:         amistad que ganás al ayudarlos (declarándole la guerra al invasor o mandando oro)
+//   ignorar:        amistad que perdés si no los ayudás a tiempo
+//   amigos:         desde esta amistad son "muy amigos" y a veces te mandan regalos
+//   regaloAliado:   chance por año de que un aliado muy amigo te mande un regalo
+//   regaloVeces:    el regalo que te mandan es su tributo multiplicado por esto
+//   romper:         fama que perdés si rompés una alianza
+//   espera:         años que no quieren volver a aliarse con Roma después de que se rompe
+const ALIANZA = {
+  costo: 30,
+  amistadInicial: 30,
+  baja: 2,
+  regalos: {
+    oro:      { nombre: "Oro", icono: "💰", costo: { oro: 30 }, amistad: 12 },
+    recursos: { nombre: "Recursos", icono: "🎁", costo: { comida: 30, madera: 20, piedra: 20 }, amistad: 12 },
+    mapas:    { nombre: "Mapas", icono: "🗺️", amistad: 15 },
+  },
+  ayuda: 40,
+  probAyuda: 0.5,
+  golpe: [0.15, 0.3],
+  pedido: 3,
+  ayudaOro: { oro: 40 },
+  ayudaFuerza: 0.25,
+  ayudar: 20,
+  ignorar: -15,
+  amigos: 70,
+  regaloAliado: 0.15,
+  regaloVeces: 3,
+  romper: -5,
+  espera: 10,
+};
+
 // Niveles de las ciudades: subir de nivel agranda la ciudad (más terrenos para construir).
 // Todas las ciudades pueden tener todo lo que tiene Roma (también su propio Cuartel, Muralla, etc.),
 // pero Roma empieza más grande y llega más lejos.
@@ -676,8 +720,8 @@ const INMIGRACION = { costo: { oro: 20 }, habitantes: 3 };
 // Fama 🌟 (de 0 a 100): qué tan conocida es Roma en el mundo. Empieza en 0 y no baja sola.
 //   habitantesCada: llega 1 habitante más por año cada tantos puntos de fama (25 → con 50 de fama, +2)
 //   oroCada:        +1 de oro por año cada tantos puntos de fama (comerciantes que vienen a Roma)
-//   descuento:      con 100 de fama, declarar la guerra, quedarte con zonas, ocupar tierra de nadie y anexar
-//                   vasallos cuesta esta parte menos de ⚖️ poder político (0.5 = la mitad; con 50 de fama, 25% menos)
+//   descuento:      con 100 de fama, declarar la guerra, quedarte con zonas, ocupar tierra de nadie, anexar
+//                   vasallos y proponer alianzas cuesta esta parte menos de ⚖️ poder político (0.5 = la mitad; con 50 de fama, 25% menos)
 //   apoyoCada:      el apoyo al que vuelve Roma sube 1 punto cada tantos puntos de fama (5 → con 100 de fama, +20)
 //   edificios:      fama que da terminar cada edificio
 //   sucesos:        cuánto suma o resta cada cosa que pasa
