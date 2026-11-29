@@ -45,7 +45,7 @@ const PASOS_TUTORIAL_CIUDAD = [
   },
   {
     titulo: "⚔️ Ejército y vecinos",
-    texto: "En <b>⚔️ Ejército</b> entrenás soldados (primero necesitás un Cuartel). En <b>🗺️ Vecinos</b> ves a cada pueblo, le declarás la guerra, firmás la paz o hacés una 🤝 alianza. ¡Ojo! Algunos te van a atacar solos: te avisan 2 años antes.",
+    texto: "En <b>⚔️ Ejército</b> entrenás soldados (primero necesitás un Cuartel). En <b>🗺️ Vecinos</b> ves a cada pueblo, le declarás la guerra, firmás la paz, le hacés regalos para mejorar la 🤝 relación y, si es muy buena, una alianza. ¡Ojo! Algunos te van a atacar solos: te avisan 2 años antes.",
     resaltar: "#panel .pestanias",
     vista: "ciudad",
     pestania: "vecinos",

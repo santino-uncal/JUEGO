@@ -472,38 +472,52 @@ function botonVasallaje(id) {
   return `<button data-accion="vasallo" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? "Se someten a Roma sin pelear: conservan su rey y sus tierras, te pagan la mitad del tributo y no te atacan más." : p.motivo}">👑 Vasallo: ${VASALLAJE.costo} ⚖️</button>`;
 }
 
-// ----- Alianzas -----
+// ----- Relaciones y alianzas -----
 function botonAlianza(id) {
   const p = puedeAliarse(id);
-  return `<button data-accion="alianza" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? "Se hacen amigos de Roma: no te atacan y, si la amistad es buena, te ayudan en tus guerras." : p.motivo}">🤝 Alianza: ${costoAlianza().poder} ⚖️</button>`;
+  return `<button data-accion="alianza" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? "Se hacen aliados de Roma: no te atacan y te ayudan en tus guerras." : p.motivo}">🤝 Alianza: ${costoAlianza().poder} ⚖️</button>`;
 }
 
-// Botones de regalos, pedido de ayuda y romper la alianza
-function botonesAliado(id) {
-  const html = Object.keys(ALIANZA.regalos).map((t) => {
-    const R = ALIANZA.regalos[t];
+// Botones de regalos (para cualquier pueblo en paz)
+function botonesRegalos(id) {
+  return Object.keys(RELACIONES.regalos).map((t) => {
+    const R = RELACIONES.regalos[t];
     const p = puedeRegalar(id, t);
     const costo = R.costo ? textoCosto(R.costo) : "una vez";
-    const ayuda = t === "mapas" ? "Ellos ven tus mapas y vos los suyos: conocés las tierras que ellos conocen." : `Les regalás ${textoCosto(R.costo)}.`;
-    return `<button data-accion="regalo" data-enemigo="${id}" data-tipo="${t}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? `${ayuda} +${R.amistad} 🤝 amistad.` : p.motivo}">${R.icono} ${R.nombre}: ${costo}</button>`;
-  });
+    const ayuda = t === "mapas" ? "Ellos ven tus mapas y vos los suyos: conocés las tierras que ellos conocen." : `Les regalás ${Object.entries(R.costo).map(([r, v]) => `${v} de ${RECURSOS[r].nombre.toLowerCase()}`).join(", ")}.`;
+    return `<button data-accion="regalo" data-enemigo="${id}" data-tipo="${t}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? `${ayuda} +${R.relacion} 🤝 relación.` : p.motivo}">${R.icono} Regalar ${R.nombre.toLowerCase()}: ${costo}</button>`;
+  }).join("");
+}
+
+// Botones de un aliado: regalos, pedido de ayuda y romper la alianza
+function botonesAliado(id) {
+  const html = [botonesRegalos(id)];
   const a = estado.enemigos[id].alianza;
   if (a.pedido) {
     const pg = puedeAyudar(id, "guerra"), po = puedeAyudar(id, "oro");
-    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="guerra" ${pg.ok && !estado.terminado ? "" : "disabled"} title="${pg.ok ? `Le declarás la guerra a ${pueblo(a.pedido.contra)} sin pagar poder político. +${ALIANZA.ayudar} 🤝 amistad.` : pg.motivo}">⚔️ Defenderlos</button>`);
-    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="oro" ${po.ok && !estado.terminado ? "" : "disabled"} title="${po.ok ? `Su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte. +${ALIANZA.ayudar} 🤝 amistad.` : po.motivo}">💰 Mandar oro: ${textoCosto(ALIANZA.ayudaOro)}</button>`);
+    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="guerra" ${pg.ok && !estado.terminado ? "" : "disabled"} title="${pg.ok ? `Le declarás la guerra a ${pueblo(a.pedido.contra)} sin pagar poder político. +${ALIANZA.ayudar} 🤝 relación.` : pg.motivo}">⚔️ Defenderlos</button>`);
+    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="oro" ${po.ok && !estado.terminado ? "" : "disabled"} title="${po.ok ? `Su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte. +${ALIANZA.ayudar} 🤝 relación.` : po.motivo}">💰 Mandar oro: ${textoCosto(ALIANZA.ayudaOro)}</button>`);
   }
-  html.push(`<button data-accion="romper" data-enemigo="${id}" class="claro" ${estado.terminado ? "disabled" : ""} title="Dejan de ser tus aliados. Perdés ${-ALIANZA.romper} 🌟 fama y no van a querer aliarse de nuevo por ${ALIANZA.espera} años.">💔 Romper alianza</button>`);
+  html.push(`<button data-accion="romper" data-enemigo="${id}" class="claro" ${estado.terminado ? "disabled" : ""} title="Dejan de ser tus aliados. Perdés ${-ALIANZA.romper} 🌟 fama, la relación baja ${-RELACIONES.sucesos.romper} y no van a querer aliarse de nuevo por ${ALIANZA.espera} años.">💔 Romper alianza</button>`);
   return html.join("");
+}
+
+// Renglón con la relación de Roma con un pueblo
+function textoRelacion(id) {
+  const r = relacion(id);
+  let t = `🤝 Relación con Roma: <b>${r > 0 ? "+" : ""}${r}</b> (${caraRelacion(id)}).`;
+  if (esAliado(id)) return t;
+  if (r <= RELACIONES.enemistad) t += ` Los odian: declararles la guerra cuesta ${Math.round(RELACIONES.descuentoGuerra * 100)}% menos.`;
+  else if (r >= RELACIONES.alianza) t += " ¡Confían en Roma: les podés proponer una alianza!";
+  else t += ` Con ${RELACIONES.alianza} o más les podés proponer una alianza (subila con regalos).`;
+  return t;
 }
 
 function textoAliado(id) {
   const a = estado.enemigos[id].alianza;
-  const am = a.amistad;
-  const cara = am >= ALIANZA.amigos ? "😄 muy amigos" : am >= ALIANZA.ayuda ? "🙂 amigos" : "😐 amistad floja";
-  let t = `🤝 Aliado de Roma. Amistad: <b>${am}</b>/100 (${cara}). Baja ${ALIANZA.baja} por año: cuidala con regalos (uno por año).`;
-  t += am >= ALIANZA.ayuda ? " Te ayudan en tus guerras atacando a tus enemigos." : ` Con ${ALIANZA.ayuda} de amistad te ayudan en tus guerras.`;
-  if (am >= ALIANZA.amigos) t += " A veces te mandan regalos.";
+  const r = relacion(id);
+  let t = `🤝 Aliado de Roma: no te ataca y te ayuda en tus guerras atacando a tus enemigos. ${textoRelacion(id)} Baja ${ALIANZA.baja} por año: cuidala con regalos. Si baja de ${ALIANZA.minimo}, la alianza se rompe.`;
+  if (r >= ALIANZA.amigos) t += " Son muy amigos: a veces te mandan regalos.";
   if (a.pedido) t += `<br><span class="motivo">🆘 ¡${mayuscula(pueblo(a.pedido.contra))} los ${verbo(a.pedido.contra, "invadieron", "invadió")}! Te piden ayuda: tenés ${Math.max(1, a.pedido.hasta - estado.turno)} año${a.pedido.hasta - estado.turno > 1 ? "s" : ""}.</span>`;
   return t;
 }
@@ -528,7 +542,7 @@ function tarjetaEnemigo(id) {
       <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}</div></div>`;
   }
   if (e.alianza) {
-    return `<div class="item aliado" data-ok="1" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
+    return `<div class="item pueblo aliado" data-ok="1" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
         <b>${muestra} ${d.nombre}</b> <small>· ${d.independiente ? `🛡️ ciudad independiente: ${d.ciudad}` : `capital: ${d.ciudad}`} · ${zonasDe(id)} zonas</small><br>
         <small>${d.desc}</small><br>
         <small>Ejército: ~${estimar(e.fuerza)}</small><br>
@@ -545,11 +559,11 @@ function tarjetaEnemigo(id) {
   const pd = puedeDeclararGuerra(id);
   const boton = e.guerra
     ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}${d.independiente ? "" : botonVasallaje(id)}</div>`
-    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra().poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}</div>`;
+    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra(id).poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}${botonesRegalos(id)}</div>`;
   // "Disponible" = estás en guerra con él o le podés declarar la guerra
   const ok = !estado.terminado && (e.guerra || pd.ok);
   return `
-    <div class="item" data-ok="${ok ? 1 : 0}" ${busca}>
+    <div class="item pueblo" data-ok="${ok ? 1 : 0}" ${busca}>
       <div class="item-icono">${d.icono}</div>
       <div class="item-texto">
         <b>${muestra} ${d.nombre}</b> <small>· ${d.independiente ? `🛡️ ciudad independiente: ${d.ciudad}` : `capital: ${d.ciudad}`} · ${zonasDe(id)} zonas</small><br>
@@ -559,7 +573,8 @@ function tarjetaEnemigo(id) {
         ${d.independiente ? `<small>🛡️ No es de ningún pueblo: nunca ataca primero y no hace falta conquistarla para ganar. Si la tomás, te paga tributo.</small><br>` : ""}
         ${d.costoPoder ? `<small>⚖️ Es enorme: quedarte con sus tierras cuesta ${d.costoPoder} veces más poder político.</small><br>` : ""}
         <small>Ejército: ~${estimar(e.fuerza)} · Defensa de ${d.independiente ? "la ciudad" : "su capital"}: ~${estimar(defensaEnemiga(id))}${d.muro ? ` (murallas +${d.muro * 100}%)` : ""}</small><br>
-        ${estadoTexto}
+        ${estadoTexto}<br>
+        <small>${textoRelacion(id)}</small>
         ${e.guerra && !d.independiente ? `<br><small>${textoPaz(id)}</small>` : ""}
       </div>
       ${boton}
@@ -1393,8 +1408,9 @@ function infoZona() {
       : esAliado(dueno) ? `<p class="ayuda">🤝 Son tus aliados. Los regalos se hacen en la pestaña 🗺️ Vecinos.</p>`
       : `<p class="ayuda">Estás en paz con ellos. Para atacar, primero declarales la guerra.</p>
          ${pd.ok ? "" : `<p class="motivo"><small>${pd.motivo}</small></p>`}
-         <button data-accion="guerra" data-enemigo="${dueno}" ${estado.terminado || !pd.ok ? "disabled" : ""}>⚔️ Declarar guerra: ${costoGuerra().poder} ⚖️</button>
+         <button data-accion="guerra" data-enemigo="${dueno}" ${estado.terminado || !pd.ok ? "disabled" : ""}>⚔️ Declarar guerra: ${costoGuerra(dueno).poder} ⚖️</button>
          ${botonAlianza(dueno)}`}
+    ${esAliado(dueno) ? "" : `<p class="ayuda"><small>${textoRelacion(dueno)}</small></p>`}
     ${botonRumbo(x, y)}
     ${d.independiente ? "" : botonVasallaje(dueno)}`;
 }

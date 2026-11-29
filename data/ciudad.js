@@ -653,36 +653,59 @@ const MARCHA_FORZADA = { maximo: 2, comida: 2, cansancio: 0.1, descanso: 2, desc
 
 const VASALLAJE = { costo: 25, veces: 2, tributo: 0.5, anexar: 40, anexarTras: 5, fama: 5 };
 
-// 🤝 Alianzas: un pueblo en paz se hace amigo de Roma. No te ataca, te ayuda en tus guerras y vos lo ayudás en las suyas.
-// La 🤝 amistad (0 a 100) baja un poco cada año: cuidala con regalos y ayudándolos. Si llega a 0, la alianza se rompe sola.
-//   costo:          ⚖️ poder político que cuesta proponer la alianza (con fama sale más barato, ver FAMA.descuento)
-//   amistadInicial: con cuánta amistad empieza
-//   baja:           amistad que se pierde por año
-//   regalos:        lo que les podés regalar (uno por año por aliado). "amistad": cuánto sube.
-//                   Los mapas se comparten una sola vez: ellos ven los tuyos y vos los suyos.
-//   ayuda:          desde esta amistad, te ayudan en tus guerras
-//   probAyuda:      chance por año de que ataquen a tu enemigo, con amistad 100 (con menos amistad, menos)
-//   golpe:          parte del ejército enemigo que destruyen cuando te ayudan (entre el primero y el segundo número)
-//   pedido:         años que tenés para ayudarlos cuando otro pueblo los invade
-//   ayudaOro:       lo que cuesta mandarles oro para su ejército
-//   ayudaFuerza:    cuánto más fuerte se hace su ejército con tu oro (0.25 = +25%)
-//   ayudar:         amistad que ganás al ayudarlos (declarándole la guerra al invasor o mandando oro)
-//   ignorar:        amistad que perdés si no los ayudás a tiempo
-//   amigos:         desde esta amistad son "muy amigos" y a veces te mandan regalos
-//   regaloAliado:   chance por año de que un aliado muy amigo te mande un regalo
-//   regaloVeces:    el regalo que te mandan es su tributo multiplicado por esto
-//   romper:         fama que perdés si rompés una alianza
-//   espera:         años que no quieren volver a aliarse con Roma después de que se rompe
+// 🤝 Relaciones: cómo se lleva Roma con cada pueblo, de -100 (los odian) a +100 (muy amigos).
+//   inicial:         con cuánto empieza cada pueblo
+//   inicialAtacan:   con cuánto empiezan los pueblos que te atacan solos
+//   vuelve:          en paz, cada año la relación se acerca este tanto a 0 (se olvidan de lo bueno y de lo malo)
+//   alianza:         desde esta relación les podés proponer una alianza
+//   enemistad:       con esta relación (o menos) los odian y declararles la guerra cuesta un poco menos
+//   descuentoGuerra: cuánto menos cuesta declararle la guerra a un pueblo que odian (0.2 = 20% menos)
+//   regalos:         lo que les podés regalar a un pueblo en paz (uno por año a cada uno). "relacion": cuánto sube.
+//                    Los mapas se comparten una sola vez: ellos ven los tuyos y vos los suyos.
+//   sucesos:         cuánto cambia la relación con lo que pasa
+const RELACIONES = {
+  inicial: 0,
+  inicialAtacan: -20,
+  vuelve: 1,
+  alianza: 80,
+  enemistad: -50,
+  descuentoGuerra: 0.2,
+  regalos: {
+    oro:      { nombre: "Oro", icono: "💰", costo: { oro: 30 }, relacion: 15 },
+    recursos: { nombre: "Recursos", icono: "🎁", costo: { comida: 30, madera: 20, piedra: 20 }, relacion: 15 },
+    mapas:    { nombre: "Mapas", icono: "🗺️", relacion: 20 },
+  },
+  sucesos: {
+    guerra: -50,      // les declarás la guerra
+    teDeclaran: -30,  // ellos te declaran la guerra
+    enGuerra: -2,     // cada año que siguen en guerra
+    paz: 15,          // firman la paz
+    zona: -5,         // les quitás una zona o una ciudad
+    romper: -40,      // rompés la alianza con ellos
+  },
+};
+
+// 🤝 Alianzas: con un pueblo que tiene muy buena relación con Roma (ver RELACIONES.alianza).
+// Un aliado no te ataca, te ayuda en tus guerras y vos lo ayudás en las suyas.
+//   costo:        ⚖️ poder político que cuesta proponer la alianza (con fama sale más barato, ver FAMA.descuento)
+//   baja:         relación que se pierde por año con un aliado (hay que cuidarla con regalos)
+//   minimo:       si la relación baja de esto, la alianza se rompe sola
+//   probAyuda:    chance por año de que ataquen a tu enemigo, con relación 100 (con menos, un poco menos)
+//   golpe:        parte del ejército enemigo que destruyen cuando te ayudan (entre el primero y el segundo número)
+//   pedido:       años que tenés para ayudarlos cuando otro pueblo los invade
+//   ayudaOro:     lo que cuesta mandarles oro para su ejército
+//   ayudaFuerza:  cuánto más fuerte se hace su ejército con tu oro (0.25 = +25%)
+//   ayudar:       relación que ganás al ayudarlos (declarándole la guerra al invasor o mandando oro)
+//   ignorar:      relación que perdés si no los ayudás a tiempo
+//   amigos:       desde esta relación a veces te mandan regalos
+//   regaloAliado: chance por año de que un aliado muy amigo te mande un regalo
+//   regaloVeces:  el regalo que te mandan es su tributo multiplicado por esto
+//   romper:       fama que perdés si rompés una alianza
+//   espera:       años que no quieren volver a aliarse con Roma después de que se rompe
 const ALIANZA = {
   costo: 30,
-  amistadInicial: 30,
   baja: 2,
-  regalos: {
-    oro:      { nombre: "Oro", icono: "💰", costo: { oro: 30 }, amistad: 12 },
-    recursos: { nombre: "Recursos", icono: "🎁", costo: { comida: 30, madera: 20, piedra: 20 }, amistad: 12 },
-    mapas:    { nombre: "Mapas", icono: "🗺️", amistad: 15 },
-  },
-  ayuda: 40,
+  minimo: 40,
   probAyuda: 0.5,
   golpe: [0.15, 0.3],
   pedido: 3,
@@ -690,7 +713,7 @@ const ALIANZA = {
   ayudaFuerza: 0.25,
   ayudar: 20,
   ignorar: -15,
-  amigos: 70,
+  amigos: 90,
   regaloAliado: 0.15,
   regaloVeces: 3,
   romper: -5,
