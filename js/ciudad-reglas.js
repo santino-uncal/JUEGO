@@ -1864,6 +1864,140 @@ function defenderse(id) {
   return defenderRoma(id);
 }
 
+// ---------- Ejércitos rivales en el mapa ----------
+
+// Casilla a la que va un ejército enemigo
+function casillaObjetivo(marcha) {
+  const o = marcha.objetivo;
+  if (o && o.ciudad === undefined) return { x: o.x, y: o.y };
+  if (o && o.ciudad && lotesDe(o.ciudad)) { const c = estado.colonias[o.ciudad - 1]; return { x: c.x, y: c.y }; }
+  return { x: MAPA.roma.x, y: MAPA.roma.y };
+}
+
+// Camino por tierra desde (x, y) hasta el objetivo (lista de índices de casillas). Sin camino por tierra, van por mar: [salida, llegada].
+function caminoEntre(x, y, hasta) {
+  const N = MAPA_ANCHO * MAPA_ALTO;
+  const ini = y * MAPA_ANCHO + x, fin = hasta.y * MAPA_ANCHO + hasta.x;
+  const previo = new Int32Array(N).fill(-2);
+  previo[ini] = -1;
+  const cola = [ini];
+  for (let k = 0; k < cola.length && previo[fin] === -2; k++) {
+    const i = cola[k];
+    for (const c of vecinas(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO))) {
+      const j = c.y * MAPA_ANCHO + c.x;
+      if (previo[j] !== -2 || !esTierra(c.x, c.y) || esRutaComercial(c.x, c.y)) continue;
+      previo[j] = i;
+      cola.push(j);
+    }
+  }
+  if (previo[fin] === -2) return [ini, fin];
+  const lista = [];
+  for (let i = fin; i >= 0; i = previo[i]) lista.push(i);
+  return lista.reverse();
+}
+
+// Arma el camino de una marcha que todavía no lo tiene (las de partidas viejas, también)
+function prepararMarcha(id) {
+  const m = estado.enemigos[id].marcha;
+  if (!m || m.camino) return m;
+  const d = ENEMIGOS[id];
+  m.camino = caminoEntre(d.x, d.y, casillaObjetivo(m));
+  m.sale = Math.min(estado.turno, m.llega - 1);
+  // Si el camino es largo, tardan más (avanzan EJERCITOS_RIVALES.velocidad zonas por año)
+  m.llega = Math.max(m.llega, m.sale + Math.ceil((m.camino.length - 1) / EJERCITOS_RIVALES.velocidad));
+  return m;
+}
+
+// Dónde está hoy el ejército que marcha (null si no marcha)
+function posMarcha(id) {
+  const m = prepararMarcha(id);
+  if (!m) return null;
+  const total = Math.max(1, m.llega - m.sale);
+  const hecho = Math.min(1, Math.max(0, (estado.turno - m.sale) / total));
+  const i = m.camino[Math.round((m.camino.length - 1) * hecho)];
+  return { x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) };
+}
+
+// Los ejércitos enemigos que están en una casilla
+function ejercitosEn(x, y) {
+  const lista = [];
+  for (const id in estado.enemigos) {
+    const e = estado.enemigos[id];
+    if (!e.vivo || !e.marcha) continue;
+    const p = posMarcha(id);
+    if (p.x === x && p.y === y) lista.push(id);
+  }
+  return lista;
+}
+
+// Fuerza del ejército que marcha si peleás en esa casilla: en su tierra, con la ayuda del terreno
+function fuerzaMarchaEn(id) {
+  const m = estado.enemigos[id].marcha;
+  const p = posMarcha(id);
+  const enCasa = duenoDe(p.x, p.y) === id ? EJERCITOS_RIVALES.bonusCasa + (MAPA.bonusTerreno[terreno(p.x, p.y)] || 0) : 0;
+  return m.fuerza * (1 + enCasa);
+}
+
+// Tu ataque contra el ejército que marcha: si pelean en tu tierra, también te ayuda el terreno
+function ataqueContraMarcha(id, grupo) {
+  const p = posMarcha(id);
+  const enCasa = esMia(p.x, p.y) ? EJERCITOS_RIVALES.bonusCasa + (MAPA.bonusTerreno[terreno(p.x, p.y)] || 0) : 0;
+  return poderAtaque(grupo, p.x, p.y) * (1 + enCasa);
+}
+
+function puedeCombatirMarcha(id) {
+  const e = estado.enemigos[id];
+  if (estado.terminado) return { ok: false, motivo: "La partida terminó." };
+  if (!e || !e.vivo || !e.marcha) return { ok: false, motivo: "Ese ejército ya no está." };
+  const p = posMarcha(id);
+  if (!vista(p.x, p.y)) return { ok: false, motivo: "No sabés dónde está." };
+  if (!esMia(p.x, p.y) && !pegadaAMi(p.x, p.y)) return { ok: false, motivo: "Está lejos: solo podés salir a pelearlo cuando entre en tu territorio o pase pegado a él." };
+  if (soldados() === 0) return { ok: false, motivo: "No tenés soldados. Entrenalos en la pestaña ⚔️ Ejército." };
+  let n = 0;
+  for (const u in UNIDADES) n += listos(u);
+  if (!n) return { ok: false, motivo: "Tus soldados están cansados: pueden volver a pelear el año que viene." };
+  return { ok: true };
+}
+
+// Salís a pelear contra el ejército que marcha hacia vos. envio = { lanceros: 3, ... }
+function combatirMarcha(id, envio) {
+  if (!puedeCombatirMarcha(id).ok) return null;
+  const e = estado.enemigos[id];
+  const m = e.marcha;
+  const R = EJERCITOS_RIVALES;
+  const grupo = {};
+  let total = 0;
+  for (const u in UNIDADES) {
+    grupo[u] = Math.max(0, Math.min(listos(u), Math.floor(envio[u] || 0)));
+    total += grupo[u];
+  }
+  if (!total) return null;
+  const p = posMarcha(id);
+  const lugar = esMia(p.x, p.y) && !lugarEn(p.x, p.y) && !coloniaEn(p.x, p.y) ? "tu territorio" : nombreZona(p.x, p.y);
+  for (const u in grupo) estado.ejercito[u] -= grupo[u];
+  const r = choque(ataqueContraMarcha(id, grupo), fuerzaMarchaEn(id));
+  let muertos;
+  if (r.ganaA) {
+    muertos = aplicarBajas(grupo, r.perdidaGanador);
+    e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.destruido);
+    e.marcha = null;
+    // Hasta que se rearmen, tardan como después de cualquier ataque
+    e.proximo = estado.turno + e.cada + Math.floor(azar(-1, 2));
+    anotar(`🏆 ¡Saliste al encuentro del ejército de ${pueblo(id)} en ${lugar} y lo derrotaste! Los que quedaron vivos huyen a su casa. Perdiste ${muertos} de ${total} soldados.${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+  } else {
+    muertos = aplicarBajas(grupo, R.bajasDerrota);
+    m.fuerza = Math.max(1, Math.round(m.fuerza * (1 - R.golpeDerrota)));
+    e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.golpeDerrota);
+    anotar(`💀 Saliste a frenar al ejército de ${pueblo(id)} en ${lugar} y perdiste. Volvieron ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
+  }
+  estado.cansadas = estado.cansadas || {};
+  for (const u in grupo) {
+    estado.ejercito[u] += grupo[u];
+    estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
+  }
+  return { gano: r.ganaA, enviados: total, muertos };
+}
+
 // ---------- Guerras entre los otros pueblos ----------
 
 // Para cada pueblo vivo, las zonas de cada vecino que tocan su territorio: fronteras[a][b] = [índices de casillas de b]
@@ -2106,7 +2240,8 @@ function terminarTurno() {
       if (!e.guerra) anotar(`⚔️ ¡${mayuscula(pueblo(id))} le ${verbo(id, "declaran", "declara")} la guerra a Roma!${cambiarRelacion(id, RELACIONES.sucesos.teDeclaran)}`, "mal");
       e.guerra = true;
       e.marcha = { fuerza: Math.round(e.fuerza * 0.6), llega: e.proximo, objetivo: elegirObjetivo(id) };
-      anotar(`⚠️ ¡Los ${datos.nombre.toLowerCase()} marchan hacia ${nombreObjetivo(e.marcha)}! Llegan en ${e.proximo - estado.turno} años con unos ${estimar(e.marcha.fuerza)} de fuerza.`, "mal");
+      prepararMarcha(id);
+      anotar(`⚠️ ¡Los ${datos.nombre.toLowerCase()} marchan hacia ${nombreObjetivo(e.marcha)}! Llegan en ${e.marcha.llega - estado.turno} años con unos ${estimar(e.marcha.fuerza)} de fuerza. Su ejército ya aparece en el 🗺️ Mapa: cuando entre en tu territorio o pase pegado a él, podés salir a pelearlo antes de que llegue.`, "mal");
       if (!vista(datos.x, datos.y)) {
         revelar(datos.x, datos.y, 1);
         anotar(`👀 Tus vigías siguen las huellas y descubren de dónde vienen: ${datos.ciudad}. Ya aparece en el mapa.`);

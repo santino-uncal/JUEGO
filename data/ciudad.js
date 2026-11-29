@@ -495,6 +495,15 @@ const APOYO = {
 //   aplastante:   si te ganan en Roma con el doble (o más) de fuerza, toman Roma y perdés la partida
 const ATAQUES_ENEMIGOS = { probZona: 0.5, zonasExtra: 1, probCercana: 0.6, ejercitoZona: 0.5, genteColonia: 0.3, aplastante: 2 };
 
+// Ejércitos rivales en el mapa: cuando un pueblo marcha contra vos, su ejército aparece en el mapa
+// y avanza zona por zona. Si está en tu territorio o pegado a él, podés salir a pelearlo en campo abierto.
+//   velocidad:   cuántas zonas avanzan por año (como mínimo tardan los años de siempre)
+//   bonusCasa:   cuánto mejor pelea el que está en su propio territorio (0.2 = 20%), más la ayuda del terreno
+//   bajasDerrota: qué parte de tus soldados mueren si perdés la batalla
+//   golpeDerrota: aunque pierdas, qué parte del ejército rival cae (0.25 = un cuarto)
+//   destruido:   si lo derrotás, qué parte de esos soldados no vuelve nunca (el resto vuelve a su casa)
+const EJERCITOS_RIVALES = { velocidad: 4, bonusCasa: 0.2, bajasDerrota: 0.6, golpeDerrota: 0.25, destruido: 0.8 };
+
 // Guerras entre los otros pueblos: cada año, cada pueblo puede invadir a un vecino con el que tiene frontera.
 // Nunca toman la capital del otro: solo le sacan zonas (así ningún pueblo desaparece, salvo que lo conquistes vos).
 //   prob:      chance por año de que un pueblo invada a un vecino (0.04 = 4%)

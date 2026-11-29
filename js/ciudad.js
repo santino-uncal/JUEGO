@@ -211,7 +211,8 @@ function dibujarCiudad() {
     const e = estado.enemigos[id];
     if (e.vivo && e.marcha) {
       const n = e.marcha.llega - estado.turno;
-      avisos.push(`⚠️ <b>${ENEMIGOS[id].nombre}</b> marchan hacia <b>${nombreObjetivo(e.marcha)}</b> con ~${estimar(e.marcha.fuerza)} de fuerza. Llegan ${n <= 1 ? "<b>el próximo año</b>" : `en ${n} años`}. Tu defensa ahí: ${Math.round(defensaObjetivo(e.marcha))}.`);
+      avisos.push(`⚠️ <b>${ENEMIGOS[id].nombre}</b> marchan hacia <b>${nombreObjetivo(e.marcha)}</b> con ~${estimar(e.marcha.fuerza)} de fuerza. Llegan ${n <= 1 ? "<b>el próximo año</b>" : `en ${n} años`}. Tu defensa ahí: ${Math.round(defensaObjetivo(e.marcha))}.
+        ${puedeCombatirMarcha(id).ok ? "<b>¡Está a tu alcance: podés salir a pelearlo!</b>" : ""} <button data-accion="ver-ejercito" data-enemigo="${id}" class="claro">🗺️ Ver en el mapa</button>`);
     }
   }
   if (eficiencia() < 1) avisos.push(`👷 Faltan habitantes: tus edificios trabajan al ${Math.round(eficiencia() * 100)}%. Construí casas o demolé algo.`);
@@ -724,6 +725,19 @@ function dibujarMapa() {
   }
   ictx.putImageData(datos, 0, 0);
   capa.imagen = img;
+  // Ejércitos enemigos que marchan contra vos (solo los que están en zonas que ves)
+  capa.ejercitos = [];
+  if (!soloMapa) {
+    for (const id in estado.enemigos) {
+      const ee = estado.enemigos[id];
+      if (!ee.vivo || !ee.marcha) continue;
+      const p = posMarcha(id);
+      if (!vista(p.x, p.y)) continue;
+      const m = ee.marcha;
+      const resto = m.camino.slice(m.camino.indexOf(p.y * MAPA_ANCHO + p.x));
+      capa.ejercitos.push({ id, x: p.x, y: p.y, fuerza: estimar(m.fuerza), color: ENEMIGOS[id].color, icono: ENEMIGOS[id].icono, camino: resto, alcance: puedeCombatirMarcha(id).ok });
+    }
+  }
   capa.rumbo = soloMapa ? null : caminoRumbo();   // camino de las tropas hasta el destino marcado
   capaMapa = capa;
   pintarMapa();
@@ -1000,6 +1014,49 @@ function pintarMapa() {
     ctx.fillText(l.nombre, cx, ty + 1);
   }
 
+  // Ejércitos enemigos en marcha: el camino que les falta (punteado negro) y una ficha con su color y su fuerza
+  for (const ej of capaMapa.ejercitos || []) {
+    if (ej.camino.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = "rgba(20,20,20,.75)";
+      ctx.lineWidth = Math.max(2, e * 0.1);
+      ctx.setLineDash([Math.max(3, e * 0.2), Math.max(3, e * 0.2)]);
+      ctx.beginPath();
+      ej.camino.forEach((i, k) => {
+        const cx = i % MAPA_ANCHO, cy = Math.floor(i / MAPA_ANCHO);
+        (k ? ctx.lineTo : ctx.moveTo).call(ctx, centroHexX(cx, cy), centroHexY(cy));
+      });
+      ctx.stroke();
+      ctx.restore();
+    }
+    const cx = centroHexX(ej.x, ej.y), cy = centroHexY(ej.y);
+    if (cx < -60 || cy < -60 || cx > w + 60 || cy > h + 60) continue;
+    const rad = Math.max(9, Math.min(22, e * 0.55));
+    const corrida = lugarEn(ej.x, ej.y) || ciudadEnemigaEn(ej.x, ej.y) || coloniaEn(ej.x, ej.y) ? rad : 0;
+    const ex = cx - corrida, ey = cy - corrida;
+    // Late si lo podés atacar
+    const late = ej.alcance ? 1 + 0.12 * Math.sin(Date.now() / 180) : 1;
+    ctx.beginPath();
+    ctx.arc(ex, ey, rad * late, 0, 2 * Math.PI);
+    ctx.fillStyle = ej.color;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = ej.alcance ? "#ffd700" : "#222";
+    ctx.stroke();
+    ctx.font = `${Math.round(rad * 1.1)}px sans-serif`;
+    ctx.fillStyle = "#000";
+    ctx.fillText("⚔️", ex, ey + 1);
+    ctx.font = "bold 11px sans-serif";
+    const txt = `~${ej.fuerza}`;
+    const tw = ctx.measureText(txt).width + 8;
+    ctx.fillStyle = "#222";
+    ctx.beginPath();
+    ctx.roundRect ? ctx.roundRect(ex - tw / 2, ey + rad + 2, tw, 14, 4) : ctx.rect(ex - tw / 2, ey + rad + 2, tw, 14);
+    ctx.fill();
+    ctx.fillStyle = "#fff";
+    ctx.fillText(txt, ex, ey + rad + 10);
+  }
+
   // La 🎯 del destino va arriba de todo (si hay una ciudad, un poco corrida para que no la tape)
   if (!soloMapa && rumbo()) {
     const r = rumbo();
@@ -1038,7 +1095,7 @@ function pintarMapa() {
 
 // Las zonas atacables titilan: se repinta solo mientras el mapa está a la vista y hay algo que titile
 setInterval(() => {
-  if (vistaActual === "mapa" && capaMapa && capaMapa.atacables.length && !document.hidden) pintarMapa();
+  if (vistaActual === "mapa" && capaMapa && (capaMapa.atacables.length || (capaMapa.ejercitos || []).some((ej) => ej.alcance)) && !document.hidden) pintarMapa();
 }, 120);
 window.addEventListener("resize", () => { if (vistaActual === "mapa") pintarMapa(); });
 
@@ -1298,7 +1355,24 @@ function infoCasilla() {
       Tocá una zona para ver de quién es. Cuando juegues, al principio vas a ver solo lo que tenés cerca y vas a tener que explorar el resto.</p>`;
   const pie = `<p class="ayuda">🧭 Exploradores de viaje: ${estado.exploradores.length} · 👥 Habitantes libres: ${libres()}</p>`;
   if (varias) return infoVarias() + pie;
-  return infoZona() + textoRumbo() + pie;
+  return infoEjercitos() + infoZona() + textoRumbo() + pie;
+}
+
+// Si en la zona elegida hay un ejército enemigo en marcha: quién es, a dónde va y el botón para salir a pelearlo
+function infoEjercitos() {
+  if (!casillaElegida || !vista(casillaElegida.x, casillaElegida.y)) return "";
+  return ejercitosEn(casillaElegida.x, casillaElegida.y).map((id) => {
+    const m = estado.enemigos[id].marcha;
+    const p = puedeCombatirMarcha(id);
+    const n = m.llega - estado.turno;
+    const enSuTierra = duenoDe(casillaElegida.x, casillaElegida.y) === id;
+    const enLaMia = esMia(casillaElegida.x, casillaElegida.y);
+    return `<div class="alerta"><h3>⚔️ Ejército de ${pueblo(id)}</h3>
+      <p>Marcha hacia <b>${nombreObjetivo(m)}</b> con ~${estimar(m.fuerza)} de fuerza. Llega ${n <= 1 ? "<b>el próximo año</b>" : `en ${n} años`}.
+      ${enSuTierra ? "<br><small>Está en su tierra: pelea un poco mejor.</small>" : enLaMia ? "<br><small>Está en tu tierra: tus soldados pelean un poco mejor.</small>" : ""}</p>
+      ${p.ok ? "" : `<p class="motivo"><small>${p.motivo}</small></p>`}
+      <button data-accion="preparar-combate" data-enemigo="${id}" ${p.ok ? "" : "disabled"}>⚔️ Salir a pelearlo</button></div>`;
+  }).join("");
 }
 
 // Botón para mandar el ejército a esta zona (avanza solo cada año)
@@ -1716,6 +1790,42 @@ function prepararAtaque(x, y) {
   document.querySelectorAll("[data-envio], #marcha-forzada").forEach((inp) => inp.addEventListener("input", () => actualizarComparacion(x, y)));
 }
 
+// Ventana para salir a pelear contra un ejército enemigo que marcha hacia vos
+function prepararCombate(id) {
+  const m = estado.enemigos[id].marcha;
+  let filas = "";
+  for (const u in UNIDADES) {
+    if (listos(u) === 0) continue;
+    const descansan = estado.ejercito[u] - listos(u);
+    filas += `<label class="fila-envio">${UNIDADES[u].icono} ${UNIDADES[u].nombre} (listos ${listos(u)}${descansan ? `, ${descansan} descansando` : ""})
+      <input type="number" min="0" max="${listos(u)}" value="${listos(u)}" data-envio="${u}"></label>`;
+  }
+  abrirModal(`
+    <h2>${ENEMIGOS[id].icono} Salir al encuentro de ${pueblo(id)}</h2>
+    <p>Su ejército marcha hacia ${nombreObjetivo(m)}. Si lo derrotás en el camino, no llega: los que sobreviven vuelven a su casa y tardan años en volver a atacar.
+      Si perdés, siguen marchando (un poco más débiles).</p>
+    <p><small>Los que se quedan siguen defendiendo. Los que pelean descansan hasta el año que viene.</small></p>
+    ${filas}
+    <p id="comparacion"></p>
+    <div class="fila centrado">
+      <button data-accion="combatir" data-enemigo="${id}">⚔️ ¡A la carga!</button>
+      <button data-accion="cerrar" class="claro">Cancelar</button>
+    </div>`);
+  const comparar = () => {
+    const envio = leerEnvio();
+    const mio = ataqueContraMarcha(id, envio), suyo = fuerzaMarchaEn(id);
+    let total = 0;
+    for (const u in envio) total += envio[u];
+    const consejo = mio > suyo * 1.3 ? `<span class="bien">Tenés clara ventaja.</span>`
+      : mio > suyo * 0.9 ? `<span>Pelea pareja: puede salir para cualquier lado.</span>`
+      : `<span class="mal">Muy arriesgado: ellos son más fuertes.</span>`;
+    $("comparacion").innerHTML = `Tu ataque: <b>${Math.round(mio)}</b> contra su ejército: <b>~${estimar(suyo)}</b><br>${consejo}`;
+    document.querySelector('#modal [data-accion="combatir"]').disabled = total === 0;
+  };
+  comparar();
+  document.querySelectorAll("[data-envio]").forEach((inp) => inp.addEventListener("input", comparar));
+}
+
 // Texto corto de cuándo se puede hacer la marcha forzada
 function textoMarchas() {
   if (marchoEsteAnio()) return marchasQuedan() ? `te quedan ${marchasQuedan()} este año` : "ya no te quedan este año";
@@ -1983,6 +2093,23 @@ document.addEventListener("click", (ev) => {
     case "nave": construirNave(+d.n); break;
     case "gobierno": hacerAccion(d.id); break;
     case "preparar": if (casillaElegida) prepararAtaque(casillaElegida.x, casillaElegida.y); return;
+    case "preparar-combate": prepararCombate(d.enemigo); return;
+    case "combatir": {
+      const r = combatirMarcha(d.enemigo, leerEnvio());
+      revisarFin();
+      cerrarModal();
+      if (r && !estado.terminado) abrirModal(`<h2>${r.gano ? "🏆 ¡Victoria!" : "💀 Derrota"}</h2><p>${estado.log[0].texto}</p><button data-accion="cerrar">Seguir</button>`);
+      break;
+    }
+    case "ver-ejercito": {
+      const p = posMarcha(d.enemigo);
+      if (!p) return;
+      casillaElegida = p;
+      cambiarVista("mapa");
+      centrarMapa(p.x, p.y, Math.max(camara ? camara.escala : 0, 12));
+      dibujarMapa();
+      return;
+    }
     case "atacar": {
       const r = atacarZona(+d.x, +d.y, leerEnvio(), marchaTildada());
       revisarFin();
