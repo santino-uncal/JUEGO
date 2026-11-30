@@ -362,42 +362,254 @@ function declararGuerra(id) {
   const costo = costoGuerra(id);
   pagar(costo);
   e.guerra = true;
+  e.ofensiva = true;
   e.marcador = 0;
+  e.propuesta = null;
   // Ellos también van a venir a pelear
   if (!e.proximo || e.proximo < estado.turno + 3) e.proximo = estado.turno + e.cada;
   anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
   return true;
 }
 
-// ---------- Firmar la paz ----------
+// ---------- Negociar el fin de una guerra ----------
+// Todo depende del marcador de la guerra (ver PAZ en data/ciudad.js).
 
 const enTregua = (id) => (estado.enemigos[id].tregua || 0) > estado.turno;
-// Si ya le tomaste más de la mitad de sus ciudades, la paz sale mucho más barata
-const costoPaz = (id) => ({ poder: masDeLaMitad(id) ? PAZ.costoGanando : PAZ.costo });
+// ¿La guerra la empezó Roma (ofensiva) o te la declararon (defensiva)?
+// En partidas viejas no se sabe: si es un pueblo que nunca ataca solo, la tuviste que empezar vos.
+const guerraOfensiva = (id) => estado.enemigos[id].ofensiva ?? !ENEMIGOS[id].primerAtaque;
 
-function puedeFirmarPaz(id) {
+// Se termina la guerra: su ejército vuelve a casa y por unos años nadie puede volver a declarar la guerra
+function cerrarGuerra(id) {
   const e = estado.enemigos[id];
-  if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
-  if (!e.guerra) return { ok: false, motivo: "No están en guerra." };
-  if (!alcanza(costoPaz(id))) return { ok: false, motivo: `Te falta ⚖️ poder político: la paz cuesta ${costoPaz(id).poder} y tenés ${Math.floor(estado.rec.poder)}.` };
-  return { ok: true };
-}
-
-// Se termina la guerra: te quedás con lo que ganaste, su ejército vuelve a casa
-// y por unos años nadie puede volver a declarar la guerra.
-function firmarPaz(id) {
-  if (!puedeFirmarPaz(id).ok) return false;
-  const e = estado.enemigos[id];
-  const ganando = masDeLaMitad(id);
-  const costo = costoPaz(id);
-  pagar(costo);
   e.guerra = false;
   e.marcha = null;
+  e.propuesta = null;
+  e.marcador = 0;
   e.tregua = estado.turno + PAZ.tregua;
   // Los pueblos que atacan solos vuelven a intentarlo recién después de la tregua
   e.proximo = ENEMIGOS[id].primerAtaque ? Math.max(e.proximo || 0, e.tregua + e.cada) : null;
-  anotar(`🕊️ Roma firma la paz con ${pueblo(id)}${ganando ? `, que ya ${verbo(id, "perdieron", "perdió")} más de la mitad de sus ciudades y ${verbo(id, "aceptan", "acepta")} enseguida` : ""}. Pagaste ${costo.poder} ⚖️. Te quedás con todo lo que ganaste y hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.paz)}`, "bien");
+}
+
+// Lo que tenés que dar para que acepten la paz blanca ({} = nada: la aceptan gratis)
+function costoPazBlanca(id) {
+  const falta = Math.max(0, PAZ.pazBlanca - marcador(id));
+  if (!falta) return {};
+  const c = conFama({ poder: Math.round(PAZ.poderBase + falta * PAZ.poderPunto) });
+  for (const r in PAZ.recursosPunto) c[r] = Math.round(falta * PAZ.recursosPunto[r]);
+  return c;
+}
+
+function puedePazBlanca(id) {
+  const e = estado.enemigos[id];
+  if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (!e.guerra) return { ok: false, motivo: "No están en guerra." };
+  const c = costoPazBlanca(id);
+  if (!alcanza(c)) return { ok: false, motivo: `No te alcanza: para que acepten tenés que darles ${textoRecursos(c)}.` };
+  return { ok: true };
+}
+
+// Paz blanca: nadie gana nada, cada uno se queda con lo que tiene ahora
+function pedirPazBlanca(id) {
+  if (!puedePazBlanca(id).ok) return false;
+  const c = costoPazBlanca(id);
+  const paga = Object.keys(c).length > 0;
+  pagar(c);
+  cerrarGuerra(id);
+  anotar(`🕊️ Roma y ${pueblo(id)} firman la paz blanca${paga ? `: les diste ${textoRecursos(c)} para que acepten` : ` y ${verbo(id, "aceptan", "acepta")} enseguida`}. Cada uno se queda con lo que tiene y hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.paz)}`, "bien");
   return true;
+}
+
+// Zonas de "de" más cerca del territorio de "hacia" (para repartir tierras en un tratado).
+// sirve(x, y) dice si esa zona se puede entregar. Si no hay frontera (por ejemplo, del otro lado del mar),
+// se eligen las más cercanas a la capital del que las recibe.
+function zonasCercanas(de, hacia, n, sirve) {
+  const W = MAPA_ANCHO;
+  const elegidas = [];
+  let frente = [];
+  estado.duenos.forEach((d, i) => { if (d === hacia) frente.push(i); });
+  const vistos = new Set(frente);
+  while (frente.length && elegidas.length < n) {
+    const sig = [];
+    for (const i of frente) for (const c of vecinas(i % W, Math.floor(i / W))) {
+      const j = c.y * W + c.x;
+      if (vistos.has(j) || estado.duenos[j] !== de) continue;
+      vistos.add(j);
+      sig.push(j);
+    }
+    for (const j of sig) if (elegidas.length < n && sirve(j % W, Math.floor(j / W))) elegidas.push(j);
+    frente = sig;
+  }
+  if (elegidas.length < n) {
+    const centro = hacia === "roma" ? MAPA.roma : ENEMIGOS[hacia];
+    const resto = [];
+    estado.duenos.forEach((d, i) => {
+      if (d === de && !elegidas.includes(i) && sirve(i % W, Math.floor(i / W))) resto.push(i);
+    });
+    resto.sort((a, b) => distancia(a % W, Math.floor(a / W), centro.x, centro.y) - distancia(b % W, Math.floor(b / W), centro.x, centro.y));
+    elegidas.push(...resto.slice(0, n - elegidas.length));
+  }
+  return elegidas;
+}
+
+// Las zonas que te llevás de un pueblo en una guerra defensiva ganada (sin capital ni ciudades)
+function zonasExigibles(id) {
+  const n = Math.min(PAZ.zonasMax, Math.max(PAZ.zonasMin, Math.round(zonasDe(id) * PAZ.zonas)));
+  return zonasCercanas(id, "roma", n, (x, y) => !esCapital(x, y) && !ciudadPuebloEn(x, y));
+}
+// ⚖️ que cuesta quedarte con esas zonas
+function costoTerritorio(id, zonas = zonasExigibles(id)) {
+  const poder = zonas.reduce((t, i) => t + costoZona(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)).poder, 0);
+  return { poder: Math.max(1, Math.round(poder * PAZ.poderZona)) };
+}
+// Recursos que te llevás en una guerra defensiva ganada
+function recursosExigibles(id) {
+  const r = {};
+  for (const k in ENEMIGOS[id].botin) r[k] = Math.round(ENEMIGOS[id].botin[k] * PAZ.botinVeces);
+  return r;
+}
+
+// que: "todo" (guerra ofensiva) o "recursos" / "territorio" / "ambos" (guerra defensiva)
+function puedeExigir(id, que) {
+  const e = estado.enemigos[id];
+  if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (!e.guerra) return { ok: false, motivo: "No están en guerra." };
+  if (marcador(id) < PAZ.exigir) return { ok: false, motivo: `Tenés que ganar la guerra: el marcador tiene que llegar a +${PAZ.exigir}% (vas ${marcador(id) > 0 ? "+" : ""}${marcador(id)}%).` };
+  const ofensiva = guerraOfensiva(id);
+  if (que === "todo" && !ofensiva) return { ok: false, motivo: "Te declararon la guerra ellos: podés pedir recursos y/o territorio." };
+  if (que !== "todo" && ofensiva) return { ok: false, motivo: "La guerra la empezaste vos: te quedás con todo su territorio." };
+  if (que === "territorio" || que === "ambos") {
+    const zonas = zonasExigibles(id);
+    if (!zonas.length) return { ok: false, motivo: "No les quedan zonas para darte (sin contar sus ciudades)." };
+    const c = costoTerritorio(id, zonas);
+    if (!alcanza(c)) return { ok: false, motivo: `Te falta ⚖️ poder político: quedarte con esas ${zonas.length} zonas cuesta ${c.poder} y tenés ${Math.floor(estado.rec.poder)}.` };
+  }
+  return { ok: true };
+}
+
+// El pueblo entero pasa a ser de Roma (al tomar su capital o al ganar una guerra ofensiva)
+function quedarseConPueblo(id) {
+  const e = estado.enemigos[id];
+  e.vivo = false;
+  e.guerra = false;
+  e.marcha = null;
+  e.propuesta = null;
+  const zonas = zonasDe(id);
+  const mapas = heredarMapas(id);
+  estado.duenos = estado.duenos.map((d) => (d === id ? "roma" : d));
+  revelarTerritorio();
+  sumarCiudadesDelPueblo(id);
+  return { zonas, mapas };
+}
+
+function exigir(id, que) {
+  if (!puedeExigir(id, que).ok) return false;
+  const datos = ENEMIGOS[id];
+  if (que === "todo") {
+    const { zonas, mapas } = quedarseConPueblo(id);
+    for (const rec in datos.botin) estado.rec[rec] += datos.botin[rec];
+    anotar(`🏆 ¡${mayuscula(pueblo(id))} ${verbo(id, "se rinden", "se rinde")}! Ganaste la guerra que empezaste y te quedás con todo: sus ${zonas} zonas y ${datos.ciudad} pasan a ser de Roma. Botín: ${textoRecursos(datos.botin)}. Ahora te pagan tributo.${mapas}${cambiarApoyo(APOYO.sucesos.conquista)}${cambiarFama(FAMA.sucesos.conquista)}`, "bien");
+    revisarFin();
+    return true;
+  }
+  const partes = [];
+  if (que === "recursos" || que === "ambos") {
+    const r = recursosExigibles(id);
+    for (const k in r) estado.rec[k] += r[k];
+    partes.push(textoRecursos(r));
+  }
+  if (que === "territorio" || que === "ambos") {
+    const zonas = zonasExigibles(id);
+    pagar(costoTerritorio(id, zonas));
+    for (const i of zonas) {
+      estado.duenos[i] = "roma";
+      revelar(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO), 1);
+    }
+    estado.enemigos[id].fuerza = Math.max(1, estado.enemigos[id].fuerza * (1 - MAPA.perdidaZona * zonas.length));
+    partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""}`);
+  }
+  cerrarGuerra(id);
+  anotar(`📜 ¡Ganaste la guerra que te declararon ${pueblo(id)}! Firman la paz y te entregan ${partes.join(" y ")}. Hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+  return true;
+}
+
+// ----- Lo que hace tu rival -----
+
+// Lo que te ofrece un rival que va perdiendo, a cambio de la paz blanca
+// (lo mismo que pagarías vos si estuvieras en su lugar)
+function ofertaRival(id) {
+  const falta = PAZ.pazBlanca + marcador(id);
+  const r = {};
+  for (const k in PAZ.recursosPunto) r[k] = Math.round(falta * PAZ.recursosPunto[k]);
+  return r;
+}
+
+function aceptarPropuesta(id) {
+  const e = estado.enemigos[id];
+  if (!e.vivo || !e.guerra || !e.propuesta) return false;
+  const r = e.propuesta.recursos;
+  for (const k in r) estado.rec[k] += r[k];
+  cerrarGuerra(id);
+  anotar(`🕊️ Aceptás la oferta de ${pueblo(id)}: te dan ${textoRecursos(r)} y firman la paz blanca. Hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.paz)}`, "bien");
+  return true;
+}
+function rechazarPropuesta(id) {
+  const e = estado.enemigos[id];
+  if (!e.propuesta) return false;
+  e.propuesta = null;
+  anotar(`✋ Rechazás la oferta de paz de ${pueblo(id)}. La guerra sigue.`);
+  return true;
+}
+
+// Ganaron la guerra (tu marcador llegó a -100%): te imponen sus condiciones
+function teImponen(id) {
+  const datos = ENEMIGOS[id];
+  if (!guerraOfensiva(id)) {
+    // La guerra la empezaron ellos: se quedan con todo
+    estado.terminado = true;
+    estado.resultado = "conquista";
+    estado.conquistadoPor = id;
+    estado.rendicion = true;
+    anotar(`💀 ¡${mayuscula(pueblo(id))} te ${verbo(id, "ganaron", "ganó")} la guerra! Roma se rinde y ${verbo(id, "se quedan", "se queda")} con todo tu territorio. Tu reinado terminó.`, "mal");
+    return;
+  }
+  // La guerra la empezaste vos: se llevan recursos y/o territorio
+  const que = ["recursos", "territorio", "ambos"][Math.floor(Math.random() * 3)];
+  const partes = [];
+  if (que !== "territorio") {
+    const r = {};
+    for (const k of ["comida", "madera", "piedra", "oro"]) {
+      r[k] = Math.floor(estado.rec[k] * PAZ.teQuitan);
+      estado.rec[k] -= r[k];
+    }
+    partes.push(textoRecursos(r));
+  }
+  if (que !== "recursos") {
+    const n = Math.min(PAZ.zonasMax, Math.max(PAZ.zonasMin, Math.round(zonasDe("roma") * PAZ.zonas * PAZ.teQuitan)));
+    const zonas = zonasCercanas("roma", id, n, (x, y) => lugarEn(x, y) !== "roma" && !coloniaEn(x, y));
+    for (const i of zonas) estado.duenos[i] = id;
+    if (zonas.length) partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""} de tu territorio`);
+  }
+  cerrarGuerra(id);
+  anotar(`📜 ¡Perdiste la guerra contra ${pueblo(id)}! Te obligan a firmar la paz y se llevan ${partes.join(" y ") || "lo poco que tenías"}. Hay tregua por ${PAZ.tregua} años.${cambiarApoyo(APOYO.sucesos.derrota)}${cambiarFama(FAMA.sucesos.zonaPerdida)}`, "mal");
+}
+
+// Cada año, en cada guerra: si te ganaron, te imponen condiciones; si van perdiendo, a veces ofrecen pagar por la paz
+function negociacionesDelAnio() {
+  for (const id of guerrasActivas()) {
+    const e = estado.enemigos[id];
+    if (e.propuesta && estado.turno > e.propuesta.hasta) e.propuesta = null;
+    const p = marcador(id);
+    if (p <= -PAZ.exigir) {
+      teImponen(id);
+      if (estado.terminado) return;
+      continue;
+    }
+    if (p > 0 && !e.propuesta && Math.random() < PAZ.propone) {
+      e.propuesta = { recursos: ofertaRival(id), hasta: estado.turno + 1 };
+      anotar(`📜 ${mayuscula(pueblo(id))} ${verbo(id, "van", "va")} perdiendo la guerra y te ${verbo(id, "ofrecen", "ofrece")} ${textoRecursos(e.propuesta.recursos)} a cambio de la paz blanca. Tocá la guerra en el cuadro de abajo a la derecha para aceptar o rechazar (tenés hasta el año que viene).`);
+    }
+  }
 }
 
 // ---------- Reinos vasallos ----------
@@ -606,7 +818,7 @@ function ayudarAliado(id, modo) {
     anotar(`💰 Mandás ${textoRecursos(ALIANZA.ayudaOro)} a ${pueblo(id)} para pagar soldados contra ${pueblo(contra)}: su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte.${cambiarRelacion(id, ALIANZA.ayudar)}`, "bien");
   } else {
     const ec = estado.enemigos[contra];
-    if (!ec.guerra) ec.marcador = 0;
+    if (!ec.guerra) { ec.marcador = 0; ec.ofensiva = true; ec.propuesta = null; }
     ec.guerra = true;
     if (!ec.proximo || ec.proximo < estado.turno + 3) ec.proximo = estado.turno + ec.cada;
     anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
@@ -1626,20 +1838,12 @@ function atacarZona(x, y, envio, forzada = false) {
   if (r.ganaA) pagar(costo);
   if (r.ganaA && capital) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
-    e.vivo = false;
-    e.guerra = false;
-    e.marcha = null;
-    const zonas = zonasDe(id);
-    const mapas = heredarMapas(id);
-    estado.duenos = estado.duenos.map((d) => (d === id ? "roma" : d));
-    revelarTerritorio();
-    sumarCiudadesDelPueblo(id);
+    const { zonas, mapas } = quedarseConPueblo(id);
     for (const rec in datos.botin) estado.rec[rec] += datos.botin[rec];
     anotar(`🏆 ¡Conquistaste ${datos.ciudad}! Los ${datos.nombre.toLowerCase()} se rinden y sus ${zonas} zonas pasan a ser de Roma. Botín: ${textoRecursos(datos.botin)}. Ahora te pagan tributo y podés construir en ${datos.ciudad}.${mapas}${cambiarApoyo(APOYO.sucesos.conquista)}${cambiarFama(FAMA.sucesos.conquista)}`, "bien");
   } else if (r.ganaA && otraCiudad) {
     // Otra ciudad del pueblo: te quedás con ella y con las zonas suyas que la rodean
     muertos = aplicarBajas(grupo, r.perdidaGanador);
-    const antes = masDeLaMitad(id);
     estado.duenos[y * MAPA_ANCHO + x] = "roma";
     let alrededor = 0;
     for (const c of vecinas(x, y)) {
@@ -1657,7 +1861,6 @@ function atacarZona(x, y, envio, forzada = false) {
     let texto = `🏰 ¡Tomaste ${lugar}! La ciudad${alrededor ? ` y ${alrededor} zona${alrededor > 1 ? "s" : ""} de alrededor pasan` : " pasa"} a ser de Roma y ya podés construir en ella. Botín: ${textoRecursos(botin)}.`;
     texto += ` Ya le tomaste ${ciudadesTomadas(id)} de sus ${totalCiudades(id)} ciudades a ${pueblo(id)}.`;
     if (esPuertaRuta(x, y)) texto += ` 🐫 ¡Ahora controlás el comienzo de la ${RUTAS_COMERCIALES.nombre}! Las caravanas te dejan +${RUTAS_COMERCIALES.oro} 💰 por año.`;
-    if (!antes && masDeLaMitad(id)) texto += ` ¡Más de la mitad! Ahora firmar la paz te cuesta solo ${PAZ.costoGanando} ⚖️ (en vez de ${PAZ.costo}).`;
     anotar(texto + cambiarRelacion(id, RELACIONES.sucesos.zona) + cambiarApoyo(APOYO.sucesos.ciudad) + cambiarFama(FAMA.sucesos.ciudad), "bien");
   } else if (r.ganaA) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
@@ -2264,7 +2467,7 @@ function terminarTurno() {
       e.cada = Math.max(5, e.cada - 1);
       e.proximo = estado.turno + e.cada + Math.floor(azar(-1, 2));
     } else if (!e.marcha && e.proximo && estado.turno >= e.proximo - 2 && !enTregua(id)) {
-      if (!e.guerra) e.marcador = 0;
+      if (!e.guerra) { e.marcador = 0; e.ofensiva = false; e.propuesta = null; }
       if (!e.guerra) anotar(`⚔️ ¡${mayuscula(pueblo(id))} le ${verbo(id, "declaran", "declara")} la guerra a Roma!${cambiarRelacion(id, RELACIONES.sucesos.teDeclaran)}`, "mal");
       e.guerra = true;
       e.marcha = { fuerza: Math.round(e.fuerza * 0.6), llega: e.proximo, objetivo: elegirObjetivo(id) };
@@ -2276,7 +2479,7 @@ function terminarTurno() {
       }
     }
   }
-  if (!estado.terminado) { guerrasEntrePueblos(); relacionesDelAnio(); }
+  if (!estado.terminado) { guerrasEntrePueblos(); relacionesDelAnio(); negociacionesDelAnio(); }
   estado.cansadas = {};
   estado.marchas = 0;
   estado.barcosUsados = 0;

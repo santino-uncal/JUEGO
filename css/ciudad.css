@@ -83,7 +83,7 @@ main { grid-template-columns: 1fr 400px; align-items: start; }
   position: fixed; inset: 0;
   background: rgba(0,0,0,.55);
   display: flex; align-items: center; justify-content: center;
-  z-index: 10;
+  z-index: 60;   /* por encima del cuadro de la guerra */
 }
 .fila-envio { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 6px 0; text-align: left; }
 .fila-envio input { width: 70px; font-size: 1rem; padding: 4px; }
@@ -239,3 +239,22 @@ body.solo-mapa #mapa-info button, body.solo-mapa #btn-varias, body.solo-mapa #bt
 #marcador-guerra .perdiendo { color: #b02a2a; }
 #marcador-guerra .empatando { color: #7a6a4a; }
 body.solo-mapa #marcador-guerra { display: none; }
+#marcador-guerra small.ayuda { display: block; margin: -4px 0 6px; color: #7a6a4a; }
+#marcador-guerra button.guerra { display: block; width: 100%; text-align: left; background: none; color: inherit; border: 1px solid transparent;
+  border-radius: 6px; padding: 4px 5px; margin: 0 0 6px; font: inherit; cursor: pointer; box-shadow: none; }
+#marcador-guerra button.guerra:hover { background: #f3e8d2; border-color: #d4b98a; }
+#marcador-guerra button.guerra:last-child { margin-bottom: 0; }
+#marcador-guerra .nota { display: block; margin-top: 3px; color: #22783a; }
+#marcador-guerra .nota.perdiendo { color: #b02a2a; }
+
+/* Ventana de una guerra */
+.marcador-grande { margin: 6px 0 12px; font-size: 15px; }
+.marcador-grande .renglon { display: flex; justify-content: space-between; }
+.marcador-grande .barra { position: relative; height: 12px; background: #e6dccb; border-radius: 6px; margin-top: 4px; overflow: hidden; }
+.marcador-grande .barra::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: #555; }
+.marcador-grande .relleno { position: absolute; top: 0; bottom: 0; }
+.marcador-grande .ganando { color: #22783a; }
+.marcador-grande .perdiendo { color: #b02a2a; }
+.marcador-grande .empatando { color: #7a6a4a; }
+/* Si la ventana es más alta que la pantalla, se puede bajar con la ruedita */
+#modal-caja { max-height: 92vh; overflow-y: auto; box-sizing: border-box; }

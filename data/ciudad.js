@@ -645,12 +645,32 @@ const CONQUISTA = {
 // Al tomarla te quedás también con las zonas pegadas a ella, y podés construir ahí.
 const CIUDADES_PUEBLO = { defensa: 0.5, poder: 20, botin: 0.4, perdida: 0.25 };
 
-// 🕊️ Firmar la paz con un pueblo en guerra (en la pestaña Vecinos o tocando su territorio en el mapa).
-// Te quedás con todo lo que le ganaste. Se paga con ⚖️ poder político.
-//   costo:        lo que cuesta normalmente
-//   costoGanando: lo que cuesta si ya le tomaste más de la mitad de sus ciudades (contando la capital)
+// 🕊️ Negociar el fin de una guerra: tocando la guerra en el cuadro de abajo a la derecha
+// (o el botón 🕊️ Negociar en Vecinos y en el mapa). Todo depende del marcador de la guerra (-100% a +100%).
+//   pazBlanca:    con este marcador o más, pedís la paz blanca y la aceptan gratis
+//                 (se termina la guerra y cada uno se queda con lo que tiene en ese momento)
+//   poderBase, poderPunto, recursosPunto: si vas peor, igual podés pedir la paz blanca pagando.
+//                 Por cada punto que te falta para llegar a pazBlanca pagás poderPunto ⚖️ (más poderBase)
+//                 y estos recursos. Ejemplo: empatando (0%) faltan 30 puntos = 10 + 12 = 22 ⚖️, 45 💰 y 30 🌾.
+//   exigir:       marcador necesario para imponer condiciones (100 = ganaste la guerra)
+//     · Guerra ofensiva (la declaraste vos): te quedás con TODO su territorio, como si tomaras la capital.
+//     · Guerra defensiva (te la declararon): elegís recursos, territorio o las dos cosas.
+//   botinVeces:   recursos que te llevás en una guerra defensiva (tantas veces su botín)
+//   zonas:        territorio que te llevás en una guerra defensiva (esta parte de sus zonas, las más pegadas a tu
+//                 territorio, sin su capital ni sus ciudades). Como mínimo zonasMin y como máximo zonasMax.
+//   poderZona:    lo que cuesta cada una de esas zonas en ⚖️ (0.15 = el 15% de lo normal)
 //   tregua:       años en que ninguno de los dos puede volver a declarar la guerra
-const PAZ = { costo: 40, costoGanando: 12, tregua: 10 };
+// Tu rival puede hacer lo mismo:
+//   propone:      cada año que va perdiendo, chance de que te ofrezca recursos a cambio de la paz blanca
+//   teQuitan:     si el marcador llega a -100% en una guerra que empezaste vos, te sacan esta parte de tus
+//                 recursos y/o de tus zonas (las más pegadas a ellos, nunca una ciudad)
+//   Si llega a -100% en una guerra que empezaron ellos, se quedan con todo: toman Roma y perdés la partida.
+//   aviso:        desde este marcador (o menos) te avisa que estás cerca de perder la guerra
+const PAZ = {
+  pazBlanca: 30, poderBase: 10, poderPunto: 0.4, recursosPunto: { oro: 1.5, comida: 1 },
+  exigir: 100, botinVeces: 1.5, zonas: 0.3, zonasMin: 2, zonasMax: 30, poderZona: 0.15,
+  tregua: 10, propone: 0.3, teQuitan: 0.4, aviso: -70,
+};
 
 // ⚔️ Declarar la guerra a un pueblo cuesta ⚖️ poder político (con fama sale más barato: ver FAMA.descuento).
 const DECLARAR_GUERRA = { poder: 20 };

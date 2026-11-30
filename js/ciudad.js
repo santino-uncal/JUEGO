@@ -215,6 +215,10 @@ function dibujarCiudad() {
         ${puedeCombatirMarcha(id).ok ? "<b>¡Está a tu alcance: podés salir a pelearlo!</b>" : ""} <button data-accion="ver-ejercito" data-enemigo="${id}" class="claro">🗺️ Ver en el mapa</button>`);
     }
   }
+  for (const id of guerrasActivas()) {
+    const o = estado.enemigos[id].propuesta;
+    if (o) avisos.push(`📜 <b>${ENEMIGOS[id].nombre}</b> te ${verbo(id, "ofrecen", "ofrece")} ${textoRecursos(o.recursos)} a cambio de la paz blanca. <button data-accion="ver-guerra" data-enemigo="${id}" class="claro">🕊️ Ver la oferta</button>`);
+  }
   if (eficiencia() < 1) avisos.push(`👷 Faltan habitantes: tus edificios trabajan al ${Math.round(eficiencia() * 100)}%. Construí casas o demolé algo.`);
   if (balance().comida < 0) avisos.push(`🍂 Estás gastando más comida de la que producís. ¡Construí granjas!`);
   $("alertas").innerHTML = avisos.map((a) => `<div class="alerta">${a}</div>`).join("");
@@ -440,17 +444,85 @@ function panelVecinos() {
   return html + "</div>";
 }
 
-// Botón para firmar la paz con un pueblo en guerra (dice cuánto cuesta y si está rebajado)
+// Botón que abre la ventana de la guerra (paz blanca, exigencias, ofertas del rival)
 function botonPaz(id) {
-  const p = puedeFirmarPaz(id);
-  return `<button data-accion="paz" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? `Se termina la guerra y hay tregua por ${PAZ.tregua} años. Te quedás con lo que ganaste.` : p.motivo}">🕊️ Paz: ${costoPaz(id).poder} ⚖️</button>`;
+  const oferta = estado.enemigos[id].propuesta;
+  return `<button data-accion="ver-guerra" data-enemigo="${id}" ${estado.terminado ? "disabled" : ""} title="Paz blanca, exigencias y ofertas de tu rival">🕊️ Negociar${oferta ? " 📜" : ""}</button>`;
 }
 
-// Explicación corta de cuánto cuesta la paz con un pueblo
+// Explicación corta de cómo va la guerra y qué se puede negociar
+const textoMarcador = (p) => `${p > 0 ? "Ganando" : p < 0 ? "Perdiendo" : "Empatando"} ${p > 0 ? "+" : ""}${p}%`;
 function textoPaz(id) {
-  if (masDeLaMitad(id)) return `Ya le tomaste más de la mitad de sus ciudades: la paz te cuesta solo ${PAZ.costoGanando} ⚖️.`;
-  const faltan = Math.floor(totalCiudades(id) / 2) + 1 - ciudadesTomadas(id);
-  return `La paz cuesta ${PAZ.costo} ⚖️. Si le tomás ${faltan} ciudad${faltan > 1 ? "es" : ""} más (más de la mitad), baja a ${PAZ.costoGanando} ⚖️.`;
+  const p = marcador(id);
+  return `Cómo va la guerra: ${textoMarcador(p)}. Con +${PAZ.pazBlanca}% te aceptan la paz blanca gratis; con +${PAZ.exigir}% ganaste y les imponés condiciones.`;
+}
+
+// ---------- Ventana de una guerra ----------
+function barraMarcador(p) {
+  const color = p > 0 ? "#2e9e4f" : "#c0392b";
+  const relleno = p >= 0 ? `left:50%;width:${p / 2}%` : `right:50%;width:${-p / 2}%`;
+  return `<div class="barra"><div class="relleno" style="${relleno};background:${color}"></div></div>`;
+}
+
+// Un botón de la ventana de la guerra (con el motivo si no se puede)
+function botonNegociar(accion, extra, texto, p, ayuda) {
+  return `<button data-accion="${accion}" ${extra} ${p.ok && !estado.terminado ? "" : "disabled"} title="${escaparAtributo(p.ok ? ayuda : p.motivo)}">${texto}</button>`;
+}
+
+function ventanaGuerra(id) {
+  const e = estado.enemigos[id];
+  const d = ENEMIGOS[id];
+  if (!e || !e.vivo || !e.guerra) { cerrarModal(); return; }
+  const p = marcador(id);
+  const ofensiva = guerraOfensiva(id);
+  const clase = p > 0 ? "ganando" : p < 0 ? "perdiendo" : "empatando";
+  let html = `<h2>${d.icono} Guerra con ${pueblo(id)}</h2>
+    <p>${ofensiva ? "⚔️ <b>Guerra ofensiva:</b> se la declaraste vos." : "🛡️ <b>Guerra defensiva:</b> te la declararon ellos."}</p>
+    <div class="marcador-grande"><div class="renglon"><span>Cómo va</span><b class="${clase}">${textoMarcador(p)}</b></div>${barraMarcador(p)}</div>`;
+
+  // Oferta de tu rival
+  if (e.propuesta) {
+    html += `<div class="alerta"><h3>📜 Te ofrecen la paz</h3>
+      <p>${mayuscula(pueblo(id))} te ${verbo(id, "dan", "da")} <b>${textoRecursos(e.propuesta.recursos)}</b> a cambio de la paz blanca.</p>
+      <div class="fila"><button data-accion="aceptar-oferta" data-enemigo="${id}">✔️ Aceptar</button>
+      <button data-accion="rechazar-oferta" data-enemigo="${id}" class="claro">✖️ Rechazar</button></div></div>`;
+  }
+
+  // Paz blanca
+  const costo = costoPazBlanca(id);
+  const gratis = !Object.keys(costo).length;
+  html += `<h3>🕊️ Paz blanca</h3>
+    <p class="ayuda">Se termina la guerra y cada uno se queda con lo que tiene ahora. Hay tregua por ${PAZ.tregua} años.
+    ${gratis ? `<br>Vas ${textoMarcador(p)}: <b>la aceptan gratis.</b>` : `<br>Hace falta +${PAZ.pazBlanca}% para que la acepten gratis (vas ${p > 0 ? "+" : ""}${p}%). Si no, tenés que darles: ${textoCosto(costo)}`}</p>
+    ${botonNegociar("paz-blanca", `data-enemigo="${id}"`, gratis ? "🕊️ Pedir la paz blanca" : "🕊️ Pedir la paz blanca pagando", puedePazBlanca(id), "Se termina la guerra.")}`;
+
+  // Exigencias
+  html += `<h3>📜 Exigir condiciones</h3>`;
+  if (ofensiva) {
+    html += `<p class="ayuda">Si ganás la guerra (+${PAZ.exigir}%), como la empezaste vos te quedás con <b>todo su territorio</b> y su capital, ${d.ciudad}, como si la hubieras tomado.</p>
+      ${botonNegociar("exigir", `data-enemigo="${id}" data-que="todo"`, `🦅 Quedarte con todo (${zonasDe(id)} zonas)`, puedeExigir(id, "todo"), "Todo su territorio pasa a ser de Roma.")}`;
+  } else {
+    const zonas = zonasExigibles(id);
+    const ct = zonas.length ? costoTerritorio(id, zonas) : { poder: 0 };
+    html += `<p class="ayuda">Si ganás la guerra (+${PAZ.exigir}%), como te la declararon ellos podés pedir:
+      <br>💰 <b>Recursos:</b> ${textoRecursos(recursosExigibles(id))}
+      <br>🚩 <b>Territorio:</b> ${zonas.length} zona${zonas.length === 1 ? "" : "s"} (las más pegadas a lo tuyo, sin ciudades), por ${textoCosto(ct)}
+      <br>o las dos cosas.</p>
+      <div class="fila">
+      ${botonNegociar("exigir", `data-enemigo="${id}" data-que="recursos"`, "💰 Recursos", puedeExigir(id, "recursos"), "Te dan recursos y se termina la guerra.")}
+      ${botonNegociar("exigir", `data-enemigo="${id}" data-que="territorio"`, "🚩 Territorio", puedeExigir(id, "territorio"), "Te dan zonas y se termina la guerra.")}
+      ${botonNegociar("exigir", `data-enemigo="${id}" data-que="ambos"`, "💰🚩 Las dos cosas", puedeExigir(id, "ambos"), "Te dan recursos y zonas y se termina la guerra.")}</div>`;
+  }
+  if (p < PAZ.exigir) html += `<p class="motivo"><small>Para exigir tenés que llegar a +${PAZ.exigir}% (vas ${p > 0 ? "+" : ""}${p}%).</small></p>`;
+
+  // Lo que puede hacer tu rival
+  html += `<h3>⚠️ Si perdés la guerra (-${PAZ.exigir}%)</h3>
+    <p class="ayuda${p <= PAZ.aviso ? " motivo" : ""}">${ofensiva
+      ? `Como la empezaste vos, ${pueblo(id)} te ${verbo(id, "quitan", "quita")} recursos y/o zonas de tu territorio y te ${verbo(id, "obligan", "obliga")} a firmar la paz.`
+      : `Como la empezaron ${pueblo(id)}, se ${verbo(id, "quedan", "queda")} con todo: toman Roma y perdés la partida.`}
+    ${p > 0 ? `<br>Mientras vayan perdiendo, a veces te van a ofrecer recursos a cambio de la paz blanca.` : ""}</p>
+    <div class="fila centrado"><button data-accion="cerrar" class="claro">Cerrar</button></div>`;
+  abrirModal(html);
 }
 
 // ----- Reinos vasallos -----
@@ -1757,17 +1829,19 @@ function dibujarMarcador() {
   const guerras = soloMapa || estado.terminado ? [] : guerrasActivas();
   caja.classList.toggle("oculto", !guerras.length);
   if (!guerras.length) return;
-  caja.innerHTML = `<h4>⚔️ Cómo va la guerra</h4>` + guerras.map((id) => {
+  caja.innerHTML = `<h4>⚔️ Cómo va la guerra</h4><small class="ayuda">Tocá una guerra para negociar.</small>` + guerras.map((id) => {
     const p = marcador(id);
     const clase = p > 0 ? "ganando" : p < 0 ? "perdiendo" : "empatando";
-    const texto = p > 0 ? "Ganando" : p < 0 ? "Perdiendo" : "Empatando";
-    const color = p > 0 ? "#2e9e4f" : "#c0392b";
     // La barra sale del medio: a la derecha (verde) si vas ganando, a la izquierda (roja) si vas perdiendo
-    const relleno = p >= 0 ? `left:50%;width:${p / 2}%` : `right:50%;width:${-p / 2}%`;
-    return `<div class="guerra" title="Sube cuando ganás batallas, zonas y ciudades; baja cuando perdés.">
+    let nota = "";
+    if (estado.enemigos[id].propuesta) nota = "📜 ¡Te ofrecen la paz!";
+    else if (p >= PAZ.exigir) nota = "🏆 ¡Ganaste! Podés exigir.";
+    else if (p >= PAZ.pazBlanca) nota = "🕊️ Aceptan la paz blanca.";
+    else if (p <= PAZ.aviso) nota = `⚠️ Si llega a -${PAZ.exigir}%, perdés la guerra.`;
+    return `<button class="guerra" data-accion="ver-guerra" data-enemigo="${id}" title="Sube cuando ganás batallas, zonas y ciudades; baja cuando perdés. Tocá para negociar.">
       <div class="renglon"><span>${ENEMIGOS[id].icono} ${ENEMIGOS[id].nombre}</span>
-        <b class="${clase}">${texto} ${p > 0 ? "+" : ""}${p}%</b></div>
-      <div class="barra"><div class="relleno" style="${relleno};background:${color}"></div></div></div>`;
+        <b class="${clase}">${textoMarcador(p)}</b></div>
+      ${barraMarcador(p)}${nota ? `<small class="nota ${p <= PAZ.aviso ? "perdiendo" : ""}">${nota}</small>` : ""}</button>`;
   }).join("");
 }
 
@@ -1895,6 +1969,12 @@ function actualizarComparacion(x, y) {
 function mostrarFin() {
   if (estado.resultado === "conquista") {
     const d = ENEMIGOS[estado.conquistadoPor];
+    if (estado.rendicion) {
+      abrirModal(`<h2>¡Roma se rindió! 💀</h2><p>${d ? mayuscula(pueblo(estado.conquistadoPor)) : "Tus enemigos"} te ganaron la guerra que ellos empezaron (el marcador llegó a -${PAZ.exigir}%) y se quedaron con todo tu territorio después de ${estado.turno} años.</p>
+      <p><small>Para que no pase: mirá el cuadro de la guerra y, si vas perdiendo feo, pedí la paz blanca a tiempo (aunque tengas que pagar).</small></p>
+      <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
+      return;
+    }
     abrirModal(`<h2>¡Roma ha caído! 💀</h2><p>Los ${d ? d.nombre.toLowerCase() : "enemigos"} llegaron con un ejército mucho más grande que tus defensas, arrasaron con todo y tomaron Roma después de ${estado.turno} años.</p>
     <p><small>Para que no pase: entrená soldados, construí una muralla y mirá los avisos de ejércitos en camino.</small></p>
     <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
@@ -2040,7 +2120,16 @@ document.addEventListener("click", (ev) => {
       return;
     }
     case "guerra": declararGuerra(d.enemigo); break;
-    case "paz": firmarPaz(d.enemigo); break;
+    case "ver-guerra": ventanaGuerra(d.enemigo); return;
+    case "paz-blanca": case "exigir": case "aceptar-oferta": {
+      const hecho = d.accion === "paz-blanca" ? pedirPazBlanca(d.enemigo)
+        : d.accion === "exigir" ? exigir(d.enemigo, d.que) : aceptarPropuesta(d.enemigo);
+      cerrarModal();
+      trasAccion();
+      if (hecho && !estado.terminado) abrirModal(`<h2>🕊️ Se terminó la guerra</h2><p>${estado.log[0].texto}</p><button data-accion="cerrar">Seguir</button>`);
+      return;
+    }
+    case "rechazar-oferta": rechazarPropuesta(d.enemigo); trasAccion(); ventanaGuerra(d.enemigo); return;
     case "vasallo": hacerVasallo(d.enemigo); break;
     case "anexar": anexar(d.enemigo); break;
     case "alianza": aliarse(d.enemigo); break;
