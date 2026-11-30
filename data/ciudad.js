@@ -746,7 +746,10 @@ const RELACIONES = {
 //   regaloVeces:  el regalo que te mandan es su tributo multiplicado por esto
 //   romper:       fama que perdés si rompés una alianza
 //   espera:       años que no quieren volver a aliarse con Roma después de que se rompe
+//   verCapital:   al firmar la alianza se muestran las capitales: ves la suya y las zonas a esta distancia
+//                 (ellos ven la tuya). Los mapas completos se comparten después, como regalo.
 const ALIANZA = {
+  verCapital: 2,
   costo: 30,
   baja: 2,
   minimo: 40,

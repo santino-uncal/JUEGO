@@ -80,6 +80,11 @@ function prepararMapa(partida) {
     partida.mapas = null;
   }
   partida.exploradores = partida.exploradores || [];
+  // Los aliados te muestran su capital (también en partidas guardadas de antes)
+  for (const id in ENEMIGOS) {
+    const e = partida.enemigos[id];
+    if (e && e.vivo && e.alianza) revelar(ENEMIGOS[id].x, ENEMIGOS[id].y, ALIANZA.verCapital, partida);
+  }
   if (!partida.mapas) esconderMapas(partida);
 }
 
@@ -760,7 +765,12 @@ function aliarse(id) {
   pagar(costo);
   e.alianza = { desde: estado.turno };
   e.proximo = null;   // los aliados no atacan a Roma
-  anotar(`🤝 ¡Roma y ${pueblo(id)} firman una alianza! Pagaste ${costo.poder} ⚖️. No te van a atacar y te ayudan en tus guerras. Cuidá la relación con regalos: si baja de ${ALIANZA.minimo}, la alianza se rompe.`, "bien");
+  // Se muestran las capitales: vos ves la suya (y lo que la rodea) y ellos la tuya
+  const d = ENEMIGOS[id];
+  const yaVista = vista(d.x, d.y);
+  revelar(d.x, d.y, ALIANZA.verCapital);
+  const capital = yaVista ? "" : ` 🏛️ Te muestran su capital, ${d.ciudad}, y vos les mostrás Roma.`;
+  anotar(`🤝 ¡Roma y ${pueblo(id)} firman una alianza! Pagaste ${costo.poder} ⚖️.${capital} No te van a atacar y te ayudan en tus guerras. Cuidá la relación con regalos: si baja de ${ALIANZA.minimo}, la alianza se rompe.`, "bien");
   return true;
 }
 
