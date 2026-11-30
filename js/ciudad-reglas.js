@@ -607,7 +607,7 @@ function negociacionesDelAnio() {
     }
     if (p > 0 && !e.propuesta && Math.random() < PAZ.propone) {
       e.propuesta = { recursos: ofertaRival(id), hasta: estado.turno + 1 };
-      anotar(`📜 ${mayuscula(pueblo(id))} ${verbo(id, "van", "va")} perdiendo la guerra y te ${verbo(id, "ofrecen", "ofrece")} ${textoRecursos(e.propuesta.recursos)} a cambio de la paz blanca. Tocá la guerra en el cuadro de abajo a la derecha para aceptar o rechazar (tenés hasta el año que viene).`);
+      anotar(`📜 ${mayuscula(pueblo(id))} ${verbo(id, "van", "va")} perdiendo la guerra y te ${verbo(id, "ofrecen", "ofrece")} ${textoRecursos(e.propuesta.recursos)} a cambio de la paz blanca. Tocá la guerra en el cuadro ⚔️ Cómo va la guerra para aceptar o rechazar (tenés hasta el año que viene).`);
     }
   }
 }

@@ -258,3 +258,8 @@ body.solo-mapa #marcador-guerra { display: none; }
 .marcador-grande .empatando { color: #7a6a4a; }
 /* Si la ventana es más alta que la pantalla, se puede bajar con la ruedita */
 #modal-caja { max-height: 92vh; overflow-y: auto; box-sizing: border-box; }
+/* El cuadro de la guerra se arrastra desde su título */
+#marcador-guerra h4 { cursor: grab; user-select: none; touch-action: none; display: flex; justify-content: space-between; }
+#marcador-guerra h4 .agarre { color: #b08a5a; }
+#marcador-guerra.arrastrando { opacity: .85; box-shadow: 0 8px 22px rgba(0,0,0,.4); }
+#marcador-guerra.arrastrando h4 { cursor: grabbing; }

@@ -502,7 +502,7 @@ const ATAQUES_ENEMIGOS = { probZona: 0.5, zonasExtra: 1, probCercana: 0.6, ejerc
 //   bajasDerrota: qué parte de tus soldados mueren si perdés la batalla
 //   golpeDerrota: aunque pierdas, qué parte del ejército rival cae (0.25 = un cuarto)
 //   destruido:   si lo derrotás, qué parte de esos soldados no vuelve nunca (el resto vuelve a su casa)
-// Marcador de cada guerra (cuadro de abajo a la derecha): va de -100 a +100 y arranca en 0.
+// Marcador de cada guerra (cuadro ⚔️ Cómo va la guerra; se puede mover arrastrándolo): va de -100 a +100 y arranca en 0.
 // Cuánto suma (o resta) cada cosa que pasa en la guerra:
 const MARCADOR_GUERRA = {
   zona: 8,            // le ganás una zona
@@ -645,7 +645,7 @@ const CONQUISTA = {
 // Al tomarla te quedás también con las zonas pegadas a ella, y podés construir ahí.
 const CIUDADES_PUEBLO = { defensa: 0.5, poder: 20, botin: 0.4, perdida: 0.25 };
 
-// 🕊️ Negociar el fin de una guerra: tocando la guerra en el cuadro de abajo a la derecha
+// 🕊️ Negociar el fin de una guerra: tocando la guerra en el cuadro ⚔️ Cómo va la guerra
 // (o el botón 🕊️ Negociar en Vecinos y en el mapa). Todo depende del marcador de la guerra (-100% a +100%).
 //   pazBlanca:    con este marcador o más, pedís la paz blanca y la aceptan gratis
 //                 (se termina la guerra y cada uno se queda con lo que tiene en ese momento)

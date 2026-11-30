@@ -1818,7 +1818,55 @@ function dibujarTodo() {
     (inm.ok ? "" : `<br><small>${inm.motivo}</small>`);
 }
 
-// Cuadro de abajo a la derecha: cómo va cada guerra (de -100% a +100%)
+// Cuadro de cómo va cada guerra (de -100% a +100%). Empieza abajo a la derecha,
+// pero se puede arrastrar desde su título a cualquier lugar (y se acuerda dónde lo dejaste).
+const LUGAR_MARCADOR = "imperium-lugar-marcador";
+
+// Lo pone en (x, y) sin que se salga de la pantalla
+function ubicarMarcador(caja, x, y) {
+  const maxX = Math.max(0, innerWidth - caja.offsetWidth), maxY = Math.max(0, innerHeight - caja.offsetHeight);
+  caja.style.left = `${Math.max(0, Math.min(maxX, x))}px`;
+  caja.style.top = `${Math.max(0, Math.min(maxY, y))}px`;
+  caja.style.right = "auto";
+  caja.style.bottom = "auto";
+}
+
+function prepararArrastreMarcador(caja) {
+  if (caja.dataset.arrastrable) return;
+  caja.dataset.arrastrable = "1";
+  let arr = null;
+  caja.addEventListener("pointerdown", (ev) => {
+    if (!ev.target.closest("h4") || ev.button !== 0) return;
+    const r = caja.getBoundingClientRect();
+    arr = { dx: ev.clientX - r.left, dy: ev.clientY - r.top };
+    caja.setPointerCapture(ev.pointerId);
+    caja.classList.add("arrastrando");
+    ev.preventDefault();
+  });
+  caja.addEventListener("pointermove", (ev) => {
+    if (arr) ubicarMarcador(caja, ev.clientX - arr.dx, ev.clientY - arr.dy);
+  });
+  const soltar = () => {
+    if (!arr) return;
+    arr = null;
+    caja.classList.remove("arrastrando");
+    try { localStorage.setItem(LUGAR_MARCADOR, JSON.stringify({ x: parseFloat(caja.style.left), y: parseFloat(caja.style.top) })); } catch (e) { /* sin lugar para guardar: no pasa nada */ }
+  };
+  caja.addEventListener("pointerup", soltar);
+  caja.addEventListener("pointercancel", soltar);
+  // Si achicás la ventana, que no quede afuera
+  addEventListener("resize", () => { if (caja.style.left) ubicarMarcador(caja, parseFloat(caja.style.left), parseFloat(caja.style.top)); });
+}
+
+// Vuelve a ponerlo donde lo dejaste la última vez
+function lugarGuardadoMarcador(caja) {
+  if (caja.style.left) return ubicarMarcador(caja, parseFloat(caja.style.left), parseFloat(caja.style.top));
+  try {
+    const l = JSON.parse(localStorage.getItem(LUGAR_MARCADOR));
+    if (l && isFinite(l.x) && isFinite(l.y)) ubicarMarcador(caja, l.x, l.y);
+  } catch (e) { /* lugar guardado roto: queda abajo a la derecha */ }
+}
+
 function dibujarMarcador() {
   let caja = $("marcador-guerra");
   if (!caja) {   // por si el navegador tenía guardada una página vieja sin el cuadro
@@ -1826,10 +1874,11 @@ function dibujarMarcador() {
     caja.id = "marcador-guerra";
     document.body.appendChild(caja);
   }
+  prepararArrastreMarcador(caja);
   const guerras = soloMapa || estado.terminado ? [] : guerrasActivas();
   caja.classList.toggle("oculto", !guerras.length);
   if (!guerras.length) return;
-  caja.innerHTML = `<h4>⚔️ Cómo va la guerra</h4><small class="ayuda">Tocá una guerra para negociar.</small>` + guerras.map((id) => {
+  caja.innerHTML = `<h4 title="Arrastrá desde acá para moverlo">⚔️ Cómo va la guerra <span class="agarre">✥</span></h4><small class="ayuda">Tocá una guerra para negociar.</small>` + guerras.map((id) => {
     const p = marcador(id);
     const clase = p > 0 ? "ganando" : p < 0 ? "perdiendo" : "empatando";
     // La barra sale del medio: a la derecha (verde) si vas ganando, a la izquierda (roja) si vas perdiendo
@@ -1843,6 +1892,7 @@ function dibujarMarcador() {
         <b class="${clase}">${textoMarcador(p)}</b></div>
       ${barraMarcador(p)}${nota ? `<small class="nota ${p <= PAZ.aviso ? "perdiendo" : ""}">${nota}</small>` : ""}</button>`;
   }).join("");
+  lugarGuardadoMarcador(caja);
 }
 
 $("btn-inmigracion").addEventListener("click", () => {
