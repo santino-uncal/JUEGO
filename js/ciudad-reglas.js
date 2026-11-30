@@ -570,7 +570,7 @@ function teImponen(id) {
     estado.resultado = "conquista";
     estado.conquistadoPor = id;
     estado.rendicion = true;
-    anotar(`💀 ¡${mayuscula(pueblo(id))} te ${verbo(id, "ganaron", "ganó")} la guerra! Roma se rinde y ${verbo(id, "se quedan", "se queda")} con todo tu territorio. Tu reinado terminó.`, "mal");
+    anotar(`💀 ¡${mayuscula(pueblo(id))} te ${verbo(id, "ganaron", "ganó")} la guerra! Entran en Roma y saquean la Regia 👑: sin el palacio del rey, Roma cae al instante. Tu reinado terminó.`, "mal");
     return;
   }
   // La guerra la empezaste vos: se llevan recursos y/o territorio

@@ -519,7 +519,7 @@ function ventanaGuerra(id) {
   html += `<h3>⚠️ Si perdés la guerra (-${PAZ.exigir}%)</h3>
     <p class="ayuda${p <= PAZ.aviso ? " motivo" : ""}">${ofensiva
       ? `Como la empezaste vos, ${pueblo(id)} te ${verbo(id, "quitan", "quita")} recursos y/o zonas de tu territorio y te ${verbo(id, "obligan", "obliga")} a firmar la paz.`
-      : `Como la empezaron ${pueblo(id)}, se ${verbo(id, "quedan", "queda")} con todo: toman Roma y perdés la partida.`}
+      : `Como la empezaron ${pueblo(id)}, ${verbo(id, "saquean", "saquea")} la Regia 👑 y Roma cae al instante: perdés la partida.`}
     ${p > 0 ? `<br>Mientras vayan perdiendo, a veces te van a ofrecer recursos a cambio de la paz blanca.` : ""}</p>
     <div class="fila centrado"><button data-accion="cerrar" class="claro">Cerrar</button></div>`;
   abrirModal(html);
@@ -1837,7 +1837,7 @@ function dibujarMarcador() {
     if (estado.enemigos[id].propuesta) nota = "📜 ¡Te ofrecen la paz!";
     else if (p >= PAZ.exigir) nota = "🏆 ¡Ganaste! Podés exigir.";
     else if (p >= PAZ.pazBlanca) nota = "🕊️ Aceptan la paz blanca.";
-    else if (p <= PAZ.aviso) nota = `⚠️ Si llega a -${PAZ.exigir}%, perdés la guerra.`;
+    else if (p <= PAZ.aviso) nota = `⚠️ Si llega a -${PAZ.exigir}%, saquean la Regia y perdés.`;
     return `<button class="guerra" data-accion="ver-guerra" data-enemigo="${id}" title="Sube cuando ganás batallas, zonas y ciudades; baja cuando perdés. Tocá para negociar.">
       <div class="renglon"><span>${ENEMIGOS[id].icono} ${ENEMIGOS[id].nombre}</span>
         <b class="${clase}">${textoMarcador(p)}</b></div>
@@ -1970,7 +1970,7 @@ function mostrarFin() {
   if (estado.resultado === "conquista") {
     const d = ENEMIGOS[estado.conquistadoPor];
     if (estado.rendicion) {
-      abrirModal(`<h2>¡Roma se rindió! 💀</h2><p>${d ? mayuscula(pueblo(estado.conquistadoPor)) : "Tus enemigos"} te ganaron la guerra que ellos empezaron (el marcador llegó a -${PAZ.exigir}%) y se quedaron con todo tu territorio después de ${estado.turno} años.</p>
+      abrirModal(`<h2>¡Saquearon la Regia! 💀</h2><p>${d ? mayuscula(pueblo(estado.conquistadoPor)) : "Tus enemigos"} te ganaron la guerra que ellos empezaron (el marcador llegó a -${PAZ.exigir}%): entraron en Roma, saquearon la Regia y Roma cayó al instante, después de ${estado.turno} años.</p>
       <p><small>Para que no pase: mirá el cuadro de la guerra y, si vas perdiendo feo, pedí la paz blanca a tiempo (aunque tengas que pagar).</small></p>
       <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
       return;

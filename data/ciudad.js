@@ -664,7 +664,7 @@ const CIUDADES_PUEBLO = { defensa: 0.5, poder: 20, botin: 0.4, perdida: 0.25 };
 //   propone:      cada año que va perdiendo, chance de que te ofrezca recursos a cambio de la paz blanca
 //   teQuitan:     si el marcador llega a -100% en una guerra que empezaste vos, te sacan esta parte de tus
 //                 recursos y/o de tus zonas (las más pegadas a ellos, nunca una ciudad)
-//   Si llega a -100% en una guerra que empezaron ellos, se quedan con todo: toman Roma y perdés la partida.
+//   Si llega a -100% en una guerra que empezaron ellos, saquean la Regia y Roma cae al instante: perdés la partida.
 //   aviso:        desde este marcador (o menos) te avisa que estás cerca de perder la guerra
 const PAZ = {
   pazBlanca: 30, poderBase: 10, poderPunto: 0.4, recursosPunto: { oro: 1.5, comida: 1 },
