@@ -70,10 +70,12 @@ function textoCosto(costo) {
   }).join(" ");
 }
 
-function textoProduce(ed) {
+// l (opcional): el edificio construido, para mostrar lo que da según su nivel
+function textoProduce(ed, l) {
   const partes = [];
-  if (ed.produce) for (const r in ed.produce) partes.push(`+${ed.produce[r]} ${RECURSOS[r].icono}`);
-  if (ed.capacidad) partes.push(`+${ed.capacidad} 🏠 lugar`);
+  const redondo = (n) => Math.round(n * 10) / 10;
+  if (ed.produce) for (const r in ed.produce) partes.push(`+${redondo(ed.produce[r] * factorNivel(l, "produce"))} ${RECURSOS[r].icono}`);
+  if (ed.capacidad) partes.push(`+${Math.round(ed.capacidad * factorNivel(l, "capacidad"))} 🏠 lugar`);
   const tipo = Object.keys(EDIFICIOS).find((k) => EDIFICIOS[k] === ed);
   if (APOYO.edificios[tipo]) partes.push(`+${APOYO.edificios[tipo]} 😊 apoyo`);
   return partes.join(" · ");
@@ -184,7 +186,9 @@ function dibujarCiudad() {
         div.innerHTML = `<span class="icono">🚧</span><span class="nombre">${ed.nombre}</span><span class="falta-turnos">${l.falta} año${l.falta > 1 ? "s" : ""}</span>`;
       } else {
         if (ed.fijo) div.classList.add("regia");
-        div.innerHTML = `<span class="icono">${ed.icono}</span><span class="nombre">${ed.nombre}</span>`;
+        div.innerHTML = `<span class="icono">${ed.icono}</span><span class="nombre">${ed.nombre}</span>`
+          + (l.mejora > 0 ? `<span class="falta-turnos">⬆️ ${l.mejora} año${l.mejora > 1 ? "s" : ""}</span>` : "")
+          + (nivelDe(l) > 1 ? `<span class="nivel" title="Nivel ${nivelDe(l)}">Nv ${nivelDe(l)}</span>` : "");
       }
     }
     if (moviendo === i) div.classList.add("moviendo");
@@ -281,9 +285,23 @@ function panelConstruir() {
   const l = lotesDe(ciudadVista)[loteElegido];
   if (l) {
     const ed = EDIFICIOS[l.tipo];
-    let html = `<h3>${ed.icono} ${ed.nombre}</h3><p>${ed.desc}</p>`;
-    const prod = textoProduce(ed);
-    if (prod) html += `<p>Da: <b>${prod}</b>${ed.trabajadores ? ` (con ${trabajadoresDe(l.tipo)} trabajador${trabajadoresDe(l.tipo) > 1 ? "es" : ""})` : ""}</p>`;
+    const mejorable = MEJORAS.edificios.includes(l.tipo);
+    let html = `<h3>${ed.icono} ${ed.nombre}${mejorable ? ` <small>· nivel ${nivelDe(l)} de ${MEJORAS.maximo}</small>` : ""}</h3><p>${ed.desc}</p>`;
+    const prod = textoProduce(ed, l);
+    const trab = trabajadoresDe(l.tipo) + trabajadoresNivel(l.tipo, nivelDe(l));
+    if (prod) html += `<p>Da: <b>${prod}</b>${ed.trabajadores ? ` (con ${trab} trabajador${trab > 1 ? "es" : ""})` : ""}</p>`;
+    if (mejorable && l.falta === 0 && moviendo === null) {
+      if (l.mejora > 0) html += `<p class="ayuda">⬆️ Se está mejorando a nivel ${nivelDe(l) + 1}: faltan ${l.mejora} año${l.mejora > 1 ? "s" : ""}. Mientras tanto sigue andando como antes.</p>`;
+      else if (nivelDe(l) < MEJORAS.maximo) {
+        const sig = { tipo: l.tipo, nivel: nivelDe(l) + 1 };
+        const p = puedeMejorar(ciudadVista, loteElegido);
+        const masTrab = trabajadoresNivel(l.tipo, sig.nivel) - trabajadoresNivel(l.tipo, nivelDe(l));
+        html += `<div class="caja-mejora"><b>⬆️ Nivel ${sig.nivel}:</b> da ${textoProduce(ed, sig)}${masTrab ? ` · 👷 +${masTrab} trabajador` : ""}
+          <br><small>Cuesta ${textoCosto(costoMejora(l))} · tarda ${ed.turnos || 1} año${(ed.turnos || 1) > 1 ? "s" : ""}</small>
+          <br><button data-accion="mejorar" ${p.ok && !estado.terminado ? "" : "disabled"} title="${escaparAtributo(p.ok ? "Sube de nivel: produce más en el mismo terreno." : p.motivo)}">⬆️ Mejorar a nivel ${sig.nivel}</button>
+          ${p.ok ? "" : `<small class="motivo">${p.motivo}</small>`}</div>`;
+      } else html += `<p class="ayuda">🏅 Está en el nivel máximo.</p>`;
+    }
     if (ALREDEDORES.edificios[l.tipo]) html += `<p class="ayuda">${textoExtra(l.tipo, ciudadVista)}.</p>`;
     if (l.falta > 0) html += `<p class="ayuda">En obra: faltan ${l.falta} año(s).</p>`;
     if (moviendo !== null) {
@@ -2310,6 +2328,7 @@ document.addEventListener("click", (ev) => {
     case "mover": moviendo = loteElegido; dibujarTodo(); return;
     case "mover-cancelar": moviendo = null; dibujarTodo(); return;
     case "demoler-si": demoler(ciudadVista, loteElegido); loteElegido = null; cerrarModal(); break;
+    case "mejorar": mejorar(ciudadVista, loteElegido); break;
     case "investigar": investigar(d.tech); break;
     case "meta": elegirMeta(d.tech || null); break;
     case "ver-arbol": periodoVisto = null; cambiarVista("arbol"); return;

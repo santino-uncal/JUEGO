@@ -1146,7 +1146,7 @@ function soldadosListos() {
 
 function capacidad() {
   let c = 0;
-  for (const l of todosLotes()) if (l && l.falta === 0) c += (EDIFICIOS[l.tipo].capacidad || 0) + capacidadExtra(l.tipo);
+  for (const l of todosLotes()) if (l && l.falta === 0) c += Math.round((EDIFICIOS[l.tipo].capacidad || 0) * factorNivel(l, "capacidad")) + capacidadExtra(l.tipo);
   return c;
 }
 
@@ -1164,7 +1164,7 @@ function trabajadoresDe(tipo) {
 // Habitantes que necesitan todos los edificios (también los que están en obra)
 function trabajosOcupados() {
   let n = 0;
-  for (const l of todosLotes()) if (l) n += trabajadoresDe(l.tipo);
+  for (const l of todosLotes()) if (l) n += trabajadoresLote(l);
   return n;
 }
 
@@ -1300,7 +1300,7 @@ function balance() {
       const ed = EDIFICIOS[l.tipo];
       const factor = ed.trabajadores ? efi : productividad();
       for (const r in b) {
-        const valor = ((ed.produce && ed.produce[r]) || 0) + mejoraEdificio(l.tipo, r) + extraAlrededor(i, l.tipo, r);
+        const valor = (((ed.produce && ed.produce[r]) || 0) + mejoraEdificio(l.tipo, r)) * factorNivel(l, "produce") + extraAlrededor(i, l.tipo, r);
         b[r] += valor * factor;
       }
     }
@@ -1367,6 +1367,50 @@ function demoler(ciudad, lote) {
   if (!l || EDIFICIOS[l.tipo].fijo) return false;
   lotes[lote] = null;
   anotar(`🔨 Demolés en ${nombreCiudad(ciudad)}: ${EDIFICIOS[l.tipo].nombre}.`);
+  return true;
+}
+
+// ---------- Mejorar edificios ----------
+
+const nivelDe = (l) => (l && l.nivel) || 1;
+// Cuánto rinde un edificio por su nivel (clave: "produce" o "capacidad" de MEJORAS)
+const factorNivel = (l, clave) => 1 + (nivelDe(l) - 1) * MEJORAS[clave];
+// Trabajadores extra por nivel (solo en los edificios que llevan trabajadores)
+const trabajadoresNivel = (tipo, nivel) => (EDIFICIOS[tipo].trabajadores ? Math.floor((nivel - 1) / MEJORAS.trabajadoresCada) : 0);
+// Trabajadores de un terreno: si se está mejorando, ya cuenta los del nivel nuevo
+function trabajadoresLote(l) {
+  return trabajadoresDe(l.tipo) + trabajadoresNivel(l.tipo, nivelDe(l) + (l.mejora > 0 ? 1 : 0));
+}
+// Lo que cuesta subirlo al nivel siguiente: su costo × el nivel nuevo, más 💡 conocimiento
+function costoMejora(l) {
+  const n = nivelDe(l) + 1;
+  const c = {};
+  for (const r in EDIFICIOS[l.tipo].costo || {}) c[r] = EDIFICIOS[l.tipo].costo[r] * n;
+  c.ciencia = (c.ciencia || 0) + MEJORAS.ciencia * n;
+  return c;
+}
+
+function puedeMejorar(ciudad, lote) {
+  const l = (lotesDe(ciudad) || [])[lote];
+  if (!l || !MEJORAS.edificios.includes(l.tipo)) return { ok: false, motivo: "Este edificio no se puede mejorar." };
+  if (l.falta > 0) return { ok: false, motivo: "Todavía se está construyendo." };
+  if (l.mejora > 0) return { ok: false, motivo: `Ya se está mejorando: faltan ${l.mejora} año${l.mejora > 1 ? "s" : ""}.` };
+  if (nivelDe(l) >= MEJORAS.maximo) return { ok: false, motivo: `Ya está en el nivel máximo (${MEJORAS.maximo}).` };
+  const mas = trabajadoresNivel(l.tipo, nivelDe(l) + 1) - trabajadoresNivel(l.tipo, nivelDe(l));
+  if (mas > libres()) return { ok: false, motivo: `El nivel ${nivelDe(l) + 1} necesita ${mas} habitante${mas > 1 ? "s" : ""} libre${mas > 1 ? "s" : ""} más (tenés ${libres()}).` };
+  const costo = costoMejora(l);
+  if (!alcanza(costo)) return { ok: false, motivo: `No te alcanza: cuesta ${textoRecursos(costo)}.` };
+  return { ok: true };
+}
+
+function mejorar(ciudad, lote) {
+  if (!puedeMejorar(ciudad, lote).ok) return false;
+  const l = lotesDe(ciudad)[lote];
+  const ed = EDIFICIOS[l.tipo];
+  const costo = costoMejora(l);
+  pagar(costo);
+  l.mejora = ed.turnos || 1;
+  anotar(`⬆️ Empieza la mejora en ${nombreCiudad(ciudad)}: ${ed.nombre} a nivel ${nivelDe(l) + 1} (${l.mejora} año${l.mejora > 1 ? "s" : ""}). Pagaste ${textoRecursos(costo)}.`);
   return true;
 }
 
@@ -2470,6 +2514,13 @@ function terminarTurno() {
     if (l && l.falta > 0) {
       l.falta--;
       if (l.falta === 0) anotar(`✅ Terminó la obra: ${EDIFICIOS[l.tipo].nombre}.${cambiarApoyo(APOYO.edificios[l.tipo])}${cambiarFama(FAMA.edificios[l.tipo])}`, "bien");
+    } else if (l && l.mejora > 0) {
+      l.mejora--;
+      if (l.mejora === 0) {
+        l.nivel = nivelDe(l) + 1;
+        delete l.mejora;
+        anotar(`⬆️ Terminó la mejora: ${EDIFICIOS[l.tipo].nombre} ya es nivel ${l.nivel}.`, "bien");
+      }
     }
   }
 

@@ -72,6 +72,23 @@ const EDIFICIOS = {
                 requiere: "panem", maravilla: true },
 };
 
+// ⬆️ Mejorar edificios: tocás un edificio terminado y lo subís de nivel (del 1 al "maximo").
+//   edificios:  cuáles se pueden mejorar
+//   produce:    cada nivel de más suma esta parte de lo que produce (0.5 = +50%: nivel 5 = el triple)
+//   capacidad:  lo mismo con el lugar para vivir (casas)
+//   trabajadoresCada: los que llevan trabajadores necesitan 1 más cada tantos niveles (2 = en el nivel 3 y en el 5)
+//   costo:      lo que cuesta pasar al nivel N = lo que cuesta construirlo × N, más ciencia × N de 💡 conocimiento
+//               (ejemplo: granja a nivel 2 = 20 madera y 20 💡; a nivel 5 = 50 madera y 50 💡)
+//   La obra tarda lo mismo que construirlo; mientras tanto el edificio sigue andando en su nivel de antes.
+const MEJORAS = {
+  maximo: 5,
+  edificios: ["casa", "granja", "aserradero", "cantera", "biblioteca", "mercado", "templo", "puerto"],
+  produce: 0.5,
+  capacidad: 0.5,
+  trabajadoresCada: 2,
+  ciencia: 10,
+};
+
 // Tecnologías: se pagan con conocimiento 💡
 // requiere: tecnologías que hay que tener antes.
 // efecto (opcional), se suman entre todas las que tengas:
