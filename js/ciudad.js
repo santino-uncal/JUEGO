@@ -8,6 +8,7 @@ let ciudadVista = 0;           // ciudad que se está mirando: 0 = Roma, 1... = 
 let pestania = "construir";
 let vistaActual = "ciudad";     // "ciudad" o "mapa"
 let casillaElegida = null;      // { x, y } en el mapa
+let guerraEnMapa = null;        // pueblo cuya guerra se está mirando en el mapa (zonas en juego marcadas)
 let varias = null;              // modo "elegir varias zonas" (explorar u ocupar): Set de índices de casillas (null = apagado)
 let variasTipo = "explorar";   // "explorar" u "ocupar"
 let variasMar = new Set();     // (ocupar) las marcadas a las que se llega en barco
@@ -515,6 +516,14 @@ function ventanaGuerra(id) {
   }
   if (p < PAZ.exigir) html += `<p class="motivo"><small>Para exigir tenés que llegar a +${PAZ.exigir}% (vas ${p > 0 ? "+" : ""}${p}%).</small></p>`;
 
+  // Zonas en juego
+  const j = zonasEnJuego(id);
+  const ganasVistas = j.ganas.filter((i) => estado.visto[i]).length;
+  html += `<h3>🗺️ Zonas en juego</h3>
+    <p class="ayuda">🟩 <b>Si ganás:</b> ${j.ofensiva ? `todo su territorio (${j.ganas.length} zonas)` : `${j.ganas.length} zona${j.ganas.length === 1 ? "" : "s"} suyas`}${ganasVistas < j.ganas.length ? ` (${ganasVistas} a la vista)` : ""}.
+    <br>🟧 <b>Si perdés:</b> ${j.ofensiva ? `pueden sacarte ${j.perdes.length} zona${j.perdes.length === 1 ? "" : "s"} tuyas` : `todo tu territorio (${j.perdes.length} zonas), Roma incluida`}.</p>
+    <button data-accion="ver-zonas-guerra" data-enemigo="${id}" class="claro">🗺️ Ver en el mapa</button>`;
+
   // Lo que puede hacer tu rival
   html += `<h3>⚠️ Si perdés la guerra (-${PAZ.exigir}%)</h3>
     <p class="ayuda${p <= PAZ.aviso ? " motivo" : ""}">${ofensiva
@@ -523,6 +532,32 @@ function ventanaGuerra(id) {
     ${p > 0 ? `<br>Mientras vayan perdiendo, a veces te van a ofrecer recursos a cambio de la paz blanca.` : ""}</p>
     <div class="fila centrado"><button data-accion="cerrar" class="claro">Cerrar</button></div>`;
   abrirModal(html);
+}
+
+// Cartelito arriba del mapa que explica los colores de las zonas en juego
+function dibujarAvisoGuerra(j) {
+  const caja = $("mapa-guerra");
+  caja.classList.toggle("oculto", !j);
+  if (!j) return;
+  const d = ENEMIGOS[guerraEnMapa];
+  caja.innerHTML = `<b>${d.icono} Guerra con ${pueblo(guerraEnMapa)}</b>
+    <span><i class="muestra" style="background:#2ebe50"></i> Si ganás, te llevás estas (${j.ganas.length})</span>
+    <span><i class="muestra" style="background:#ff9600"></i> Si perdés, te sacan ${j.ofensiva ? `estas (${j.perdes.length})` : "todo"}</span>
+    <span class="botones"><button data-accion="ver-guerra" data-enemigo="${guerraEnMapa}" class="claro">🕊️ Negociar</button>
+    <button data-accion="dejar-zonas-guerra" class="claro">✖️ Dejar de marcar</button></span>`;
+}
+
+// Mueve el mapa para que entren todas las zonas en juego
+function encuadrarZonas(zonas) {
+  if (!zonas.length) return;
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const i of zonas) {
+    const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+    x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+  }
+  const cv = $("mapa");
+  const escala = Math.min(30, cv.clientWidth / (x1 - x0 + 4), cv.clientHeight / ((y1 - y0 + 4) * FILA_HEX));
+  centrarMapa(Math.round((x0 + x1) / 2), Math.round((y0 + y1) / 2), escala);
 }
 
 // ----- Reinos vasallos -----
@@ -811,6 +846,12 @@ function dibujarMapa() {
     }
   }
   capa.rumbo = soloMapa ? null : caminoRumbo();   // camino de las tropas hasta el destino marcado
+  // Zonas en juego de la guerra que se está mirando (solo las que ya viste)
+  const eg = guerraEnMapa && estado.enemigos[guerraEnMapa];
+  if (!eg || !eg.vivo || !eg.guerra || soloMapa || estado.terminado) guerraEnMapa = null;
+  capa.enJuego = guerraEnMapa ? zonasEnJuego(guerraEnMapa) : null;
+  if (capa.enJuego) capa.enJuego.ganas = capa.enJuego.ganas.filter((i) => estado.visto[i]);
+  dibujarAvisoGuerra(capa.enJuego);
   capaMapa = capa;
   pintarMapa();
   $("mapa-info").innerHTML = infoCasilla();
@@ -1022,6 +1063,26 @@ function pintarMapa() {
   for (const i of capaMapa.atacables) if (enPantalla(i)) forma(atac, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO));
   ctx.fillStyle = `rgba(255,255,255,${0.15 + 0.35 * brillo})`;
   ctx.fill(atac);
+
+  // Zonas en juego de una guerra: verde las que te llevás si ganás, naranja las que te sacan si perdés
+  if (capaMapa.enJuego) {
+    for (const [zonas, relleno, borde] of [
+      [capaMapa.enJuego.ganas, "rgba(46,190,80,.45)", "#0f6b2a"],
+      [capaMapa.enJuego.perdes, "rgba(255,150,0,.6)", "#6b3500"],
+    ]) {
+      const path = new Path2D();
+      for (const i of zonas) if (enPantalla(i)) forma(path, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO));
+      ctx.fillStyle = relleno;
+      ctx.fill(path);
+      if (e >= 5) {
+        const bordes = new Path2D();
+        for (const i of zonas) if (enPantalla(i)) hexagono(bordes, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO), 0.8);
+        ctx.strokeStyle = borde;
+        ctx.lineWidth = Math.max(1.5, e / 9);
+        ctx.stroke(bordes);
+      }
+    }
+  }
 
   // Exploradores de viaje
   ctx.font = `${Math.max(10, Math.round(e * 0.7))}px sans-serif`;
@@ -2171,6 +2232,17 @@ document.addEventListener("click", (ev) => {
     }
     case "guerra": declararGuerra(d.enemigo); break;
     case "ver-guerra": ventanaGuerra(d.enemigo); return;
+    case "ver-zonas-guerra": {
+      guerraEnMapa = d.enemigo;
+      cerrarModal();
+      cambiarVista("mapa");
+      const j = zonasEnJuego(d.enemigo);
+      // si te pueden sacar todo, alcanza con encuadrar la frontera: tus zonas pegadas a ellos y las suyas
+      encuadrarZonas(j.ganas.filter((i) => estado.visto[i]).concat(j.ofensiva ? j.perdes : []));
+      dibujarMapa();
+      return;
+    }
+    case "dejar-zonas-guerra": guerraEnMapa = null; dibujarMapa(); return;
     case "paz-blanca": case "exigir": case "aceptar-oferta": {
       const hecho = d.accion === "paz-blanca" ? pedirPazBlanca(d.enemigo)
         : d.accion === "exigir" ? exigir(d.enemigo, d.que) : aceptarPropuesta(d.enemigo);

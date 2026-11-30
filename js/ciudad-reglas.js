@@ -457,6 +457,23 @@ function zonasExigibles(id) {
   const n = Math.min(PAZ.zonasMax, Math.max(PAZ.zonasMin, Math.round(zonasDe(id) * PAZ.zonas)));
   return zonasCercanas(id, "roma", n, (x, y) => !esCapital(x, y) && !ciudadPuebloEn(x, y));
 }
+// Las zonas tuyas que se lleva un pueblo si te gana una guerra que empezaste vos (nunca una ciudad)
+function zonasQueTeQuitan(id) {
+  const n = Math.min(PAZ.zonasMax, Math.max(PAZ.zonasMin, Math.round(zonasDe("roma") * PAZ.zonas * PAZ.teQuitan)));
+  return zonasCercanas("roma", id, n, (x, y) => lugarEn(x, y) !== "roma" && !coloniaEn(x, y));
+}
+// Qué zonas están en juego en una guerra:
+//   ganas:  las que te llevás si la ganás (guerra ofensiva: todo su territorio; defensiva: las que podés exigir)
+//   perdes: las que te sacan si la perdés (guerra ofensiva: algunas tuyas; defensiva: todo, porque toman Roma)
+function zonasEnJuego(id) {
+  const ofensiva = guerraOfensiva(id);
+  const ganas = [], perdes = [];
+  if (ofensiva) estado.duenos.forEach((d, i) => { if (d === id) ganas.push(i); });
+  else ganas.push(...zonasExigibles(id));
+  if (ofensiva) perdes.push(...zonasQueTeQuitan(id));
+  else estado.duenos.forEach((d, i) => { if (d === "roma") perdes.push(i); });
+  return { ofensiva, ganas, perdes };
+}
 // ⚖️ que cuesta quedarte con esas zonas
 function costoTerritorio(id, zonas = zonasExigibles(id)) {
   const poder = zonas.reduce((t, i) => t + costoZona(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)).poder, 0);
@@ -585,8 +602,7 @@ function teImponen(id) {
     partes.push(textoRecursos(r));
   }
   if (que !== "recursos") {
-    const n = Math.min(PAZ.zonasMax, Math.max(PAZ.zonasMin, Math.round(zonasDe("roma") * PAZ.zonas * PAZ.teQuitan)));
-    const zonas = zonasCercanas("roma", id, n, (x, y) => lugarEn(x, y) !== "roma" && !coloniaEn(x, y));
+    const zonas = zonasQueTeQuitan(id);
     for (const i of zonas) estado.duenos[i] = id;
     if (zonas.length) partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""} de tu territorio`);
   }

@@ -10,7 +10,7 @@
     {
       "name": "juego-prueba",
       "runtimeExecutable": "py",
-      "runtimeArgs": ["-c", "import http.server as h; h.test(HandlerClass=h.SimpleHTTPRequestHandler, port=8124)"],
+      "runtimeArgs": ["-c", "import os, http.server as h; h.test(HandlerClass=h.SimpleHTTPRequestHandler, port=int(os.environ.get('PORT', 8124)))"],
       "port": 8124
     }
   ]

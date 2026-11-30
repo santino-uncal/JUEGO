@@ -124,6 +124,16 @@ header .stats { flex: 1 1 420px; }
 }
 .mapa-zoom button { width: 36px; height: 36px; padding: 0; font-size: 1.1rem; }
 .muestra { display: inline-block; width: .8em; height: .8em; border-radius: 2px; border: 1px solid #3b2f22; vertical-align: middle; }
+/* Cartelito de las zonas en juego de una guerra (arriba a la izquierda del mapa) */
+#mapa-guerra {
+  position: absolute; top: 8px; left: 8px; max-width: calc(100% - 70px);
+  background: rgba(255,250,240,.95); border: 2px solid #8a5a14; border-radius: 8px;
+  padding: 6px 10px; font-size: 13px; display: flex; flex-direction: column; gap: 3px;
+}
+#mapa-guerra .muestra { width: 1em; height: 1em; }
+#mapa-guerra .botones { display: flex; gap: 6px; margin-top: 3px; flex-wrap: wrap; }
+#mapa-guerra button { font-size: 12px; padding: 3px 8px; }
+body.solo-mapa #mapa-guerra { display: none; }
 #mapa-info { margin-top: 10px; }
 #mapa-info h3 { margin: 0 0 6px; }
 
