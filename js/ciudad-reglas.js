@@ -80,6 +80,7 @@ function prepararMapa(partida) {
     partida.mapas = null;
   }
   partida.exploradores = partida.exploradores || [];
+  partida.investigadores = partida.investigadores || [];
   // Los aliados te muestran su capital (también en partidas guardadas de antes)
   for (const id in ENEMIGOS) {
     const e = partida.enemigos[id];
@@ -270,6 +271,57 @@ function volverExploradores() {
     anotar(texto, "bien");
   }
   estado.exploradores = quedan;
+}
+
+// ---------- Super investigadores ----------
+
+const investigando = (id) => (estado.investigadores || []).find((v) => v.id === id);
+// Zonas de un pueblo que todavía no ves
+const zonasOcultas = (id) => estado.duenos.filter((d, i) => d === id && !estado.visto[i]).length;
+
+function puedeMandarInvestigadores(id) {
+  const e = estado.enemigos[id];
+  if (!e || !e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
+  const v = investigando(id);
+  if (v) return { ok: false, motivo: `Tus investigadores ya están en camino: vuelven en ${Math.max(1, v.vuelve - estado.turno)} año${v.vuelve - estado.turno > 1 ? "s" : ""}.` };
+  if (!zonasOcultas(id)) return { ok: false, motivo: "Ya conocés todo su territorio." };
+  if (libres() < INVESTIGADORES.personas) return { ok: false, motivo: `Necesitás ${INVESTIGADORES.personas} habitantes libres para la expedición.` };
+  if (!alcanza(INVESTIGADORES.costo)) return { ok: false, motivo: `No te alcanza: cuesta ${textoRecursos(INVESTIGADORES.costo)}.` };
+  return { ok: true };
+}
+
+function mandarInvestigadores(id) {
+  if (!puedeMandarInvestigadores(id).ok) return false;
+  pagar(INVESTIGADORES.costo);
+  estado.investigadores.push({ id, vuelve: estado.turno + INVESTIGADORES.turnos, personas: INVESTIGADORES.personas });
+  anotar(`🔎 Contratás super investigadores: ${INVESTIGADORES.personas} habitantes salen de expedición a las tierras de ${pueblo(id)}. Vuelven en ${INVESTIGADORES.turnos} años.`);
+  return true;
+}
+
+// Los investigadores que terminaron vuelven y dibujan todo el territorio del pueblo
+function volverInvestigadores() {
+  const quedan = [];
+  for (const v of estado.investigadores) {
+    if (estado.turno < v.vuelve) { quedan.push(v); continue; }
+    if (!estado.enemigos[v.id] || !estado.enemigos[v.id].vivo) {
+      anotar(`🔎 Vuelven tus investigadores: ${pueblo(v.id)} ya no existe como pueblo, así que no hay nada nuevo que contar.`);
+      continue;
+    }
+    const antes = Object.keys(ENEMIGOS).filter(descubierto);
+    let nuevas = 0;
+    estado.duenos.forEach((d, i) => {
+      if (d !== v.id) return;
+      const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+      for (const c of [{ x, y }, ...vecinas(x, y)]) {
+        const j = c.y * MAPA_ANCHO + c.x;
+        if (dentro(c.x, c.y) && !estado.visto[j]) { estado.visto[j] = 1; nuevas++; }
+      }
+    });
+    const nuevos = Object.keys(ENEMIGOS).filter((o) => descubierto(o) && !antes.includes(o));
+    anotar(`🔎 ¡Vuelven tus super investigadores! Dibujaron todo el territorio de ${pueblo(v.id)}${nuevas ? ` (${nuevas} zonas nuevas)` : ""}. Mirá el 🗺️ Mapa.${nuevos.length ? ` De paso descubrieron ${nuevos.map((o) => pueblo(o)).join(", ")}.` : ""}`, "bien");
+  }
+  estado.investigadores = quedan;
 }
 
 function lugarParaColonia(partida, puestas, cerca) {
@@ -1168,8 +1220,9 @@ function trabajosOcupados() {
   return n;
 }
 
-// Habitantes que están en Roma (los exploradores andan de viaje)
-const enRoma = () => Math.max(0, estado.habitantes - estado.exploradores.length);
+// Habitantes que están en Roma (los exploradores y los investigadores andan de viaje)
+const deViaje = () => estado.exploradores.length + (estado.investigadores || []).reduce((n, v) => n + v.personas, 0);
+const enRoma = () => Math.max(0, estado.habitantes - deViaje());
 
 const libres = () => Math.max(0, enRoma() - trabajosOcupados());
 
@@ -2532,6 +2585,7 @@ function terminarTurno() {
   // 5) Enemigos: crecen, marchan y atacan
   estado.turno++;
   volverExploradores();
+  volverInvestigadores();
   buscarMapas();
   for (const id in estado.enemigos) {
     const e = estado.enemigos[id];

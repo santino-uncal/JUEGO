@@ -599,6 +599,17 @@ const EXPLORACION = {
   conquista: 10,
 };
 
+// 🔎 Super investigadores: una expedición a un pueblo que ya descubriste (desde la pestaña Vecinos).
+// Cuando vuelven, te muestran en el mapa todo su territorio (y lo que está pegado a él).
+//   costo:    lo que cuesta la expedición
+//   personas: habitantes libres que viajan (vuelven a Roma al terminar)
+//   turnos:   años que tarda la expedición
+const INVESTIGADORES = {
+  costo: { oro: 150, comida: 100 },
+  personas: 3,
+  turnos: 5,
+};
+
 // Fundar ciudades nuevas (desde el 🗺️ Mapa, en una casilla de tu territorio).
 // Los recursos y los habitantes se comparten entre todas tus ciudades.
 //   costo:     lo que cuesta la primera ciudad

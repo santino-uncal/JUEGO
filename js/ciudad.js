@@ -604,6 +604,14 @@ function botonAlianza(id) {
   return `<button data-accion="alianza" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${p.ok ? "Se hacen aliados de Roma: no te atacan y te ayudan en tus guerras." : p.motivo}">🤝 Alianza: ${costoAlianza().poder} ⚖️</button>`;
 }
 
+// Botón para mandar super investigadores (muestran todo su territorio)
+function botonInvestigar(id) {
+  const p = puedeMandarInvestigadores(id);
+  const v = investigando(id);
+  const texto = v ? `🔎 Investigando (${Math.max(1, v.vuelve - estado.turno)} años)` : `🔎 Investigadores: ${textoCosto(INVESTIGADORES.costo)} 👥${INVESTIGADORES.personas}`;
+  return `<button data-accion="investigadores" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${escaparAtributo(p.ok ? `Una expedición de ${INVESTIGADORES.personas} habitantes viaja ${INVESTIGADORES.turnos} años y vuelve con el mapa de todo su territorio.` : p.motivo)}">${texto}</button>`;
+}
+
 // Botones de regalos (para cualquier pueblo en paz)
 function botonesRegalos(id) {
   return Object.keys(RELACIONES.regalos).map((t) => {
@@ -665,7 +673,7 @@ function tarjetaEnemigo(id) {
     return `<div class="item hecha" data-ok="0" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
         <b>${muestra} ${d.nombre}</b> <small>· capital: ${d.ciudad} · ${zonasDe(id)} zonas</small><br>
         <small>${textoVasallo(id)}</small></div>
-      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}</div></div>`;
+      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}${botonInvestigar(id)}</div></div>`;
   }
   if (e.alianza) {
     return `<div class="item pueblo aliado" data-ok="1" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
@@ -673,7 +681,7 @@ function tarjetaEnemigo(id) {
         <small>${d.desc}</small><br>
         <small>Ejército: ~${estimar(e.fuerza)}</small><br>
         <small>${textoAliado(id)}</small></div>
-      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonesAliado(id)}</div></div>`;
+      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonesAliado(id)}${botonInvestigar(id)}</div></div>`;
   }
   let estadoTexto;
   if (e.marcha) estadoTexto = `<span class="motivo">⚠️ Su ejército marcha hacia ${nombreObjetivo(e.marcha)}: ¡sus zonas quedaron poco defendidas!</span>`;
@@ -684,8 +692,8 @@ function tarjetaEnemigo(id) {
   const ciudadesTexto = d.independiente ? "" : `<small>🏰 Ciudades: ${[d.ciudad, ...ciudadesExtra(id).map((c) => c.nombre)].join(", ")}${tomadas ? ` · ya le tomaste ${tomadas} de ${totalCiudades(id)}` : ""}</small><br>`;
   const pd = puedeDeclararGuerra(id);
   const boton = e.guerra
-    ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}${d.independiente ? "" : botonVasallaje(id)}</div>`
-    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra(id).poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}${botonesRegalos(id)}</div>`;
+    ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}${d.independiente ? "" : botonVasallaje(id)}${botonInvestigar(id)}</div>`
+    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra(id).poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}${botonesRegalos(id)}${botonInvestigar(id)}</div>`;
   // "Disponible" = estás en guerra con él o le podés declarar la guerra
   const ok = !estado.terminado && (e.guerra || pd.ok);
   return `
@@ -1504,7 +1512,7 @@ function infoCasilla() {
   if (soloMapa) return casillaElegida ? infoZona()
     : `<p class="ayuda">Así es el mundo de Rey de Roma, todo descubierto. En rojo, Roma; cada color es un pueblo distinto.
       Tocá una zona para ver de quién es. Cuando juegues, al principio vas a ver solo lo que tenés cerca y vas a tener que explorar el resto.</p>`;
-  const pie = `<p class="ayuda">🧭 Exploradores de viaje: ${estado.exploradores.length} · 👥 Habitantes libres: ${libres()}</p>`;
+  const pie = `<p class="ayuda">🧭 Exploradores de viaje: ${estado.exploradores.length} ·${estado.investigadores.length ? ` 🔎 Expediciones: ${estado.investigadores.length} ·` : ""} 👥 Habitantes libres: ${libres()}</p>`;
   if (varias) return infoVarias() + pie;
   return infoEjercitos() + infoZona() + textoRumbo() + pie;
 }
@@ -2274,6 +2282,7 @@ document.addEventListener("click", (ev) => {
     case "anexar": anexar(d.enemigo); break;
     case "alianza": aliarse(d.enemigo); break;
     case "regalo": regalar(d.enemigo, d.tipo); break;
+    case "investigadores": mandarInvestigadores(d.enemigo); break;
     case "ayudar": ayudarAliado(d.enemigo, d.modo); break;
     case "romper": romperAlianza(d.enemigo); break;
     case "ver-mapa": {
