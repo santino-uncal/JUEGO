@@ -705,7 +705,7 @@ const VASALLAJE = { costo: 25, veces: 2, tributo: 0.5, anexar: 40, anexarTras: 5
 //   enemistad:       con esta relación (o menos) los odian y declararles la guerra cuesta un poco menos
 //   descuentoGuerra: cuánto menos cuesta declararle la guerra a un pueblo que odian (0.2 = 20% menos)
 //   regalos:         lo que les podés regalar a un pueblo en paz (uno por año a cada uno). "relacion": cuánto sube.
-//                    Los mapas se comparten una sola vez: ellos ven los tuyos y vos los suyos.
+//                    Los mapas solo se comparten con aliados, y una sola vez: ellos ven los tuyos y vos los suyos.
 //   sucesos:         cuánto cambia la relación con lo que pasa
 const RELACIONES = {
   inicial: 0,

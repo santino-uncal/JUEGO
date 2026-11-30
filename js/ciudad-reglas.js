@@ -771,6 +771,7 @@ function puedeRegalar(id, tipo) {
   if (!e.vivo) return { ok: false, motivo: "Ya son tuyos." };
   if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
   if (e.guerra) return { ok: false, motivo: "Están en guerra con Roma: no aceptan regalos." };
+  if (tipo === "mapas" && !e.alianza) return { ok: false, motivo: "Los mapas solo se comparten con aliados: primero tienen que firmar una alianza." };
   if (tipo === "mapas" && (e.mapas || (e.alianza && e.alianza.mapas))) return { ok: false, motivo: "Ya compartieron los mapas." };
   if (e.regalo === estado.turno) return { ok: false, motivo: "Ya les hiciste un regalo este año." };
   if (relacion(id) >= 100) return { ok: false, motivo: "La relación ya está al máximo." };
