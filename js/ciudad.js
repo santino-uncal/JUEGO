@@ -612,6 +612,39 @@ function botonInvestigar(id) {
   return `<button data-accion="investigadores" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${escaparAtributo(p.ok ? `Una expedición de ${INVESTIGADORES.personas} habitantes viaja ${INVESTIGADORES.turnos} años y vuelve con el mapa de todo su territorio.` : p.motivo)}">${texto}</button>`;
 }
 
+// Botón de ruta comercial (solo con la tecnología Comercio)
+function botonRuta(id) {
+  if (!tiene("mercaderes")) return "";
+  const p = puedeRuta(id);
+  const r = rutaCon(id);
+  const texto = r ? `🐪 Comerciando (${Math.max(1, r.vuelve - estado.turno)} años)` : "🐪 Ruta comercial";
+  return `<button data-accion="ver-ruta" data-enemigo="${id}" ${p.ok && !estado.terminado ? "" : "disabled"} title="${escaparAtributo(p.ok ? "Mandás un comerciante con oro o mercaderías: puede volver con mucho más… o perderlo todo." : p.motivo)}">${texto}</button>`;
+}
+
+// Ventana para elegir qué lleva el comerciante
+function ventanaRuta(id) {
+  const d = ENEMIGOS[id];
+  const anios = aniosRuta(id);
+  const bonus = Math.round(distanciaRuta(id) * COMERCIO.lejos * 100);
+  const chances = chancesRuta(id);
+  const malo = Math.round(COMERCIO.resultados.reduce((t, r, k) => t + (r.malo ? chances[k] : 0), 0) * 100);
+  let html = `<h2>🐪 Ruta comercial con ${pueblo(id)}</h2>
+    <p>Tu comerciante viaja hasta ${d.ciudad} y vuelve en <b>${anios} año${anios > 1 ? "s" : ""}</b>. Tenés ${comerciantesLibres()} ${plural(comerciantesLibres(), "comerciante libre", "comerciantes libres")}.</p>
+    <p class="ayuda">Puede volver con mucho oro, con los carros llenos de recursos, con lo mismo… o perder toda la carga (y a veces con deudas).
+    ${bonus ? `Por la distancia, si sale bien gana un <b>${bonus}% más</b>, pero también hay más peligro (cuanto más lejos, más ganancia y más riesgo).` : ""}
+    Chance de que salga mal: <b>${malo}%</b>.</p>
+    <div class="lista">`;
+  for (const c in COMERCIO.cargas) {
+    const C = COMERCIO.cargas[c];
+    const p = puedeRuta(id, c);
+    html += `<div class="item" data-ok="${p.ok ? 1 : 0}"><div class="item-icono">${C.icono}</div><div class="item-texto">
+      <b>Llevar ${C.nombre.toLowerCase()}</b><br><small>Lleva: ${textoCosto(C.lleva)}</small>${p.ok ? "" : `<br><small class="motivo">${p.motivo}</small>`}</div>
+      <div class="botones"><button data-accion="ruta" data-enemigo="${id}" data-carga="${c}" ${p.ok && !estado.terminado ? "" : "disabled"}>🐪 Mandar</button></div></div>`;
+  }
+  html += `</div><div class="fila"><button data-accion="cerrar" class="claro">Cerrar</button></div>`;
+  abrirModal(html);
+}
+
 // Botones de regalos (para cualquier pueblo en paz)
 function botonesRegalos(id) {
   return Object.keys(RELACIONES.regalos).map((t) => {
@@ -673,7 +706,7 @@ function tarjetaEnemigo(id) {
     return `<div class="item hecha" data-ok="0" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
         <b>${muestra} ${d.nombre}</b> <small>· capital: ${d.ciudad} · ${zonasDe(id)} zonas</small><br>
         <small>${textoVasallo(id)}</small></div>
-      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}${botonInvestigar(id)}</div></div>`;
+      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonVasallaje(id)}${botonRuta(id)}${botonInvestigar(id)}</div></div>`;
   }
   if (e.alianza) {
     return `<div class="item pueblo aliado" data-ok="1" ${busca}><div class="item-icono">${d.icono}</div><div class="item-texto">
@@ -681,7 +714,7 @@ function tarjetaEnemigo(id) {
         <small>${d.desc}</small><br>
         <small>Ejército: ~${estimar(e.fuerza)}</small><br>
         <small>${textoAliado(id)}</small></div>
-      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonesAliado(id)}${botonInvestigar(id)}</div></div>`;
+      <div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonesAliado(id)}${botonRuta(id)}${botonInvestigar(id)}</div></div>`;
   }
   let estadoTexto;
   if (e.marcha) estadoTexto = `<span class="motivo">⚠️ Su ejército marcha hacia ${nombreObjetivo(e.marcha)}: ¡sus zonas quedaron poco defendidas!</span>`;
@@ -693,7 +726,7 @@ function tarjetaEnemigo(id) {
   const pd = puedeDeclararGuerra(id);
   const boton = e.guerra
     ? `<div class="botones-pueblo"><button data-accion="ver-mapa" data-enemigo="${id}">🗺️ Ver</button>${botonPaz(id)}${d.independiente ? "" : botonVasallaje(id)}${botonInvestigar(id)}</div>`
-    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra(id).poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}${botonesRegalos(id)}${botonInvestigar(id)}</div>`;
+    : `<div class="botones-pueblo"><button data-accion="guerra" data-enemigo="${id}" ${estado.terminado || !pd.ok ? "disabled" : ""} ${pd.ok ? "" : `title="${pd.motivo}"`}>⚔️ Declarar guerra: ${costoGuerra(id).poder} ⚖️</button>${botonAlianza(id)}${d.independiente ? "" : botonVasallaje(id)}${botonesRegalos(id)}${botonRuta(id)}${botonInvestigar(id)}</div>`;
   // "Disponible" = estás en guerra con él o le podés declarar la guerra
   const ok = !estado.terminado && (e.guerra || pd.ok);
   return `
@@ -2283,6 +2316,8 @@ document.addEventListener("click", (ev) => {
     case "alianza": aliarse(d.enemigo); break;
     case "regalo": regalar(d.enemigo, d.tipo); break;
     case "investigadores": mandarInvestigadores(d.enemigo); break;
+    case "ver-ruta": ventanaRuta(d.enemigo); return;
+    case "ruta": armarRuta(d.enemigo, d.carga); cerrarModal(); break;
     case "ayudar": ayudarAliado(d.enemigo, d.modo); break;
     case "romper": romperAlianza(d.enemigo); break;
     case "ver-mapa": {

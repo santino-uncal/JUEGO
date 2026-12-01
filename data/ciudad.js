@@ -67,6 +67,8 @@ const EDIFICIOS = {
                 costo: { piedra: 40, oro: 30 }, turnos: 3, trabajadores: 2, unico: true, produce: { oro: 5, ciencia: 3, poder: 4 }, requiere: "senado" },
   termas:     { nombre: "Termas", icono: "🛁", desc: "Baños públicos: la gente se relaja, charla y está contenta.",
                 costo: { piedra: 50, oro: 30 }, turnos: 3, trabajadores: 1, unico: true, produce: { oro: 2 }, capacidad: 4, requiere: "termas" },
+  comerciante:{ nombre: "Casa del comerciante", icono: "🐪", desc: "Un comerciante que arma rutas comerciales con otros pueblos (desde la pestaña Vecinos). Cada casa del comerciante puede tener una ruta en marcha.",
+                costo: { madera: 25, oro: 20 }, turnos: 2, trabajadores: 1, requiere: "mercaderes" },
   coliseo:    { nombre: "Coliseo", icono: "🏟️", desc: "El anfiteatro más grande del mundo: 50.000 romanos mirando gladiadores. Solo en Roma, uno en todo el reino.",
                 costo: { piedra: 250, madera: 80, oro: 200 }, turnos: 6, trabajadores: 3, produce: { oro: 8, poder: 4 }, capacidad: 10,
                 requiere: "panem", maravilla: true },
@@ -166,6 +168,7 @@ const TECNOLOGIAS = {
                  efecto: { mejora: { templo: { ciencia: 3 } } } },
   derecho:     { nombre: "Derecho romano", icono: "📜", periodo: "republica", fila: 8.5, costo: 100, desc: "Impuestos ordenados: +50% de oro de los habitantes.", requiere: ["filosofia"],
                  efecto: { impuestos: 0.5 } },
+  mercaderes:  { nombre: "Comercio",     icono: "📦", periodo: "republica", fila: 9.7, costo: 100, desc: "Mercaderes que viajan con sus carros y barcos: desbloquea la Casa del comerciante, que arma rutas comerciales con otros pueblos. Pueden volver con mucho oro y recursos… o perderlo todo.", requiere: ["alfareria"] },
 
   // Guerras púnicas
   moneda:      { nombre: "Acuñación",    icono: "🏦", periodo: "republica", fila: 0, costo: 110, desc: "Monedas con la cara de Roma: cada mercado da +3 de oro.", requiere: ["vias"],
@@ -283,6 +286,38 @@ const UNIDADES = {
   granGeneral: { nombre: "Gran general", icono: "🌟", ataque: 5, defensa: 5, costo: {}, regalo: true,
                  desc: "Un general famoso de Roma. Todo el ejército pelea mejor en llanura (+30%), bosque (+30%) y montaña (+35%). Con él al frente, las marchas forzadas descansan menos: se pueden hacer un año sí y otro no. Nunca muere en batalla.",
                  bonusTerreno: { ".": 0.3, "f": 0.3, "m": 0.35 } },
+};
+
+// 🐪 Rutas comerciales (con la tecnología Comercio y una Casa del comerciante).
+// Desde la pestaña Vecinos mandás un comerciante a un pueblo en paz con una carga. Cuando vuelve,
+// sale uno de los "resultados" al azar (según su "peso"): puede traer mucho más o perderlo todo.
+//   cargas:    lo que puede llevar el comerciante (el "valor" de una carga es la suma de lo que lleva)
+//   velocidad: casillas por año que avanza (ida y vuelta cuentan juntas como una sola distancia)
+//   minimo:    años que tarda como mínimo
+//   lejos:     cada casilla de distancia hasta su capital suma esta parte a las ganancias (0.02 = +2%)
+//   riesgo:    cada casilla de distancia hace más probables los resultados malos (0.02 = +2% de su peso)
+//   relacion:  cuánto mejora la relación con ese pueblo si el negocio sale bien
+//   resultados: tipo "oro" (vuelve con valor × veces de oro), "recursos" (valor × veces repartido en
+//               comida, madera y piedra), "vuelve" (recupera la carga y suma valor × veces de oro),
+//               "pierde" (se pierde la carga) o "deuda" (se pierde la carga y además pagás "multa" de oro)
+const COMERCIO = {
+  cargas: {
+    oro:         { nombre: "Oro", icono: "💰", lleva: { oro: 50 } },
+    mercaderias: { nombre: "Mercaderías", icono: "📦", lleva: { comida: 30, madera: 20, piedra: 15 } },
+  },
+  velocidad: 6,
+  minimo: 2,
+  lejos: 0.02,
+  riesgo: 0.02,
+  relacion: 5,
+  resultados: [
+    { peso: 20, tipo: "oro",      veces: 2.2, texto: "¡Hizo un negocio redondo y vuelve cargado de oro!" },
+    { peso: 25, tipo: "recursos", veces: 1.8, texto: "Cambió todo por mercaderías y vuelve con los carros llenos." },
+    { peso: 20, tipo: "vuelve",   veces: 0.4, texto: "Hizo un buen negocio: recupera lo que llevó y trae una ganancia." },
+    { peso: 10, tipo: "vuelve",   veces: 0,   texto: "No encontró buenos precios: vuelve con lo mismo que llevó." },
+    { peso: 15, tipo: "pierde",   malo: true, texto: "¡Lo asaltaron unos bandidos en el camino y perdió toda la carga!" },
+    { peso: 10, tipo: "deuda",    malo: true, multa: 25, texto: "¡Lo estafaron y volvió con deudas! Perdió la carga y Roma paga lo que debía." },
+  ],
 };
 
 // 🪙 Mercenarios (ver UNIDADES.mercenarios):

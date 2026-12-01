@@ -81,6 +81,7 @@ function prepararMapa(partida) {
   }
   partida.exploradores = partida.exploradores || [];
   partida.investigadores = partida.investigadores || [];
+  partida.rutas = partida.rutas || [];
   // Los aliados te muestran su capital (también en partidas guardadas de antes)
   for (const id in ENEMIGOS) {
     const e = partida.enemigos[id];
@@ -322,6 +323,87 @@ function volverInvestigadores() {
     anotar(`🔎 ¡Vuelven tus super investigadores! Dibujaron todo el territorio de ${pueblo(v.id)}${nuevas ? ` (${nuevas} zonas nuevas)` : ""}. Mirá el 🗺️ Mapa.${nuevos.length ? ` De paso descubrieron ${nuevos.map((o) => pueblo(o)).join(", ")}.` : ""}`, "bien");
   }
   estado.investigadores = quedan;
+}
+
+// ---------- Rutas comerciales ----------
+
+const valorCarga = (lleva) => Object.values(lleva).reduce((a, b) => a + b, 0);
+const distanciaRuta = (id) => distancia(MAPA.roma.x, MAPA.roma.y, ENEMIGOS[id].x, ENEMIGOS[id].y);
+const aniosRuta = (id) => Math.max(COMERCIO.minimo, Math.ceil(distanciaRuta(id) / COMERCIO.velocidad));
+const rutaCon = (id) => (estado.rutas || []).find((r) => r.id === id);
+// Comerciantes que están en Roma esperando una ruta (uno por cada Casa del comerciante terminada)
+const comerciantesLibres = () => Math.max(0, cuenta("comerciante") - (estado.rutas || []).length);
+
+function puedeRuta(id, carga) {
+  const e = estado.enemigos[id];
+  if (!tiene("mercaderes")) return { ok: false, motivo: "Necesitás la tecnología Comercio." };
+  if (!e || !e.vivo) return { ok: false, motivo: "Ya son tuyos." };
+  if (!descubierto(id)) return { ok: false, motivo: "Todavía no los descubriste." };
+  if (e.guerra) return { ok: false, motivo: "Están en guerra con Roma: no aceptan comerciantes." };
+  const r = rutaCon(id);
+  if (r) return { ok: false, motivo: `Ya tenés un comerciante con ellos: vuelve en ${Math.max(1, r.vuelve - estado.turno)} año${r.vuelve - estado.turno > 1 ? "s" : ""}.` };
+  if (!cuenta("comerciante")) return { ok: false, motivo: "Necesitás una Casa del comerciante terminada." };
+  if (!comerciantesLibres()) return { ok: false, motivo: "Todos tus comerciantes están de viaje: construí otra Casa del comerciante o esperá a que vuelvan." };
+  if (carga && !alcanza(COMERCIO.cargas[carga].lleva)) return { ok: false, motivo: `No te alcanza: lleva ${textoRecursos(COMERCIO.cargas[carga].lleva)}.` };
+  return { ok: true };
+}
+
+function armarRuta(id, carga) {
+  if (!puedeRuta(id, carga).ok) return false;
+  const lleva = { ...COMERCIO.cargas[carga].lleva };
+  pagar(lleva);
+  const anios = aniosRuta(id);
+  estado.rutas.push({ id, lleva, vuelve: estado.turno + anios });
+  anotar(`🐪 Un comerciante sale hacia las tierras de ${pueblo(id)} con ${textoRecursos(lleva)}. Vuelve en ${anios} año${anios > 1 ? "s" : ""}.`);
+  return true;
+}
+
+// Chance de cada resultado para una ruta (los malos pesan más cuanto más lejos)
+function chancesRuta(id) {
+  const extra = 1 + distanciaRuta(id) * COMERCIO.riesgo;
+  const pesos = COMERCIO.resultados.map((r) => r.peso * (r.malo ? extra : 1));
+  const total = pesos.reduce((a, b) => a + b, 0);
+  return pesos.map((p) => p / total);
+}
+
+// Los comerciantes que terminaron su viaje vuelven con lo que les tocó
+function volverComerciantes() {
+  const quedan = [];
+  for (const ruta of estado.rutas) {
+    if (estado.turno < ruta.vuelve) { quedan.push(ruta); continue; }
+    const e = estado.enemigos[ruta.id];
+    if (e && e.vivo && e.guerra) {
+      anotar(`🐪 Tu comerciante quedó atrapado en la guerra con ${pueblo(ruta.id)}: vuelve con las manos vacías.`, "mal");
+      continue;
+    }
+    const chances = chancesRuta(ruta.id);
+    let tiro = Math.random(), k = 0;
+    while (k < chances.length - 1 && tiro >= chances[k]) { tiro -= chances[k]; k++; }
+    const res = COMERCIO.resultados[k];
+    const valor = valorCarga(ruta.lleva);
+    const bonus = 1 + distanciaRuta(ruta.id) * COMERCIO.lejos;
+    const gana = {};
+    if (res.tipo === "oro") gana.oro = Math.round(valor * res.veces * bonus);
+    else if (res.tipo === "recursos") {
+      const parte = Math.round(valor * res.veces * bonus / 3);
+      gana.comida = parte; gana.madera = parte; gana.piedra = parte;
+    } else if (res.tipo === "vuelve") {
+      Object.assign(gana, ruta.lleva);
+      const extra = Math.round(valor * res.veces * bonus);
+      if (extra) gana.oro = (gana.oro || 0) + extra;
+    }
+    for (const r in gana) estado.rec[r] += gana[r];
+    let texto = `🐪 Vuelve tu comerciante de las tierras de ${pueblo(ruta.id)}. ${res.texto}`;
+    if (Object.keys(gana).length) texto += ` Trae ${textoRecursos(gana)}.`;
+    if (res.tipo === "deuda") {
+      const multa = Math.min(estado.rec.oro, res.multa);
+      estado.rec.oro -= multa;
+      if (multa) texto += ` Pagás ${multa} 💰.`;
+    }
+    if (!res.malo && res.veces > 0 && e && e.vivo) texto += cambiarRelacion(ruta.id, COMERCIO.relacion);
+    anotar(texto, res.malo ? "mal" : "bien");
+  }
+  estado.rutas = quedan;
 }
 
 function lugarParaColonia(partida, puestas, cerca) {
@@ -2617,6 +2699,7 @@ function terminarTurno() {
   estado.turno++;
   volverExploradores();
   volverInvestigadores();
+  volverComerciantes();
   buscarMapas();
   for (const id in estado.enemigos) {
     const e = estado.enemigos[id];
