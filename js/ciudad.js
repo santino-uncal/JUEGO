@@ -398,7 +398,7 @@ function panelEjercito() {
         <div class="item-texto">
           <b>${u.nombre}</b> <span class="cantidad">× ${estado.ejercito[tipo]}</span>${listos(tipo) < estado.ejercito[tipo] ? ` <small>(${estado.ejercito[tipo] - listos(tipo)} descansando)</small>` : ""}<br>
           <small>⚔️ Ataque ${u.ataque} · 🛡️ Defensa ${u.defensa}${u.desc ? " · " + u.desc : ""}</small><br>
-          <small>Cuesta: ${textoCosto(costoUnidad(tipo))}</small>
+          <small>Cuesta: ${textoCosto(costoUnidad(tipo))}${u.mercenario ? ` · Sueldo: ${MERCENARIOS.sueldo} 💰 por año cada uno · Este año quedan ${mercenariosDisponibles()} para contratar` : ""}</small>
           ${p1.ok ? "" : `<br><small class="motivo">${p1.motivo}</small>`}
         </div>
         <div class="botones">

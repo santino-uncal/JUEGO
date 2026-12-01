@@ -276,10 +276,21 @@ const UNIDADES = {
                  desc: "Si va a la batalla, todo el ejército pelea mejor en llanura (+20%), bosque (+20%) y montaña (+25%). Además permite hacer marchas forzadas: si ganan, siguen avanzando ese mismo año. Después la tropa descansa 2 años antes de poder volver a hacerlas.",
                  // bonus para todo el ejército según el terreno donde se pelea (0.2 = +20%). Letras: ver MAPA.terrenos
                  bonusTerreno: { ".": 0.2, "f": 0.2, "m": 0.25 } },
+  // Se contratan con oro: no salen de tus habitantes ni necesitan edificio, pero cobran sueldo (ver MERCENARIOS)
+  mercenarios: { nombre: "Mercenarios", icono: "🪙", ataque: 5, defensa: 4, costo: { oro: 40 }, mercenario: true,
+                 desc: "Guerreros a sueldo de otras tierras. No salen de tus habitantes ni necesitan cuartel, pero cobran sueldo todos los años: si no les podés pagar, se van." },
   // No se entrena: llega solo cada tantos años (ver GRANDES_GENERALES). regalo: no se entrena ni muere en batalla.
   granGeneral: { nombre: "Gran general", icono: "🌟", ataque: 5, defensa: 5, costo: {}, regalo: true,
                  desc: "Un general famoso de Roma. Todo el ejército pelea mejor en llanura (+30%), bosque (+30%) y montaña (+35%). Con él al frente, las marchas forzadas descansan menos: se pueden hacer un año sí y otro no. Nunca muere en batalla.",
                  bonusTerreno: { ".": 0.3, "f": 0.3, "m": 0.35 } },
+};
+
+// 🪙 Mercenarios (ver UNIDADES.mercenarios):
+//   sueldo:  oro que cobra cada uno por año
+//   porAnio: cuántos se pueden contratar por año (no hay tantos dando vueltas)
+const MERCENARIOS = {
+  sueldo: 3,
+  porAnio: 10,
 };
 
 // Grandes generales: cuando tenés la tecnología del General, cada `cada` años llega uno (gratis).

@@ -1374,6 +1374,8 @@ function balance() {
   }
   // Lo que come la gente: medio por habitante, uno por soldado
   b.comida -= Math.ceil(estado.habitantes / 2) + soldados();
+  // Sueldo de los mercenarios
+  b.oro -= mercenarios() * MERCENARIOS.sueldo;
   for (const r in b) b[r] = Math.floor(b[r]);
   return b;
 }
@@ -1768,6 +1770,13 @@ function puedeEntrenar(tipo, n = 1) {
   if (anticuada(tipo)) return { ok: false, motivo: `Ya no se entrenan: con ${TECNOLOGIAS[u.vieja].icono} ${TECNOLOGIAS[u.vieja].nombre} quedaron anticuados. Los que ya tenés siguen peleando.` };
   if (u.requiere && !tiene(u.requiere)) return { ok: false, motivo: `Necesitás ${TECNOLOGIAS[u.requiere].nombre}.` };
   if (u.maximo && (estado.ejercito[tipo] || 0) + n > u.maximo) return { ok: false, motivo: `Podés tener ${u.maximo === 1 ? "uno solo" : "hasta " + u.maximo}.` };
+  if (u.mercenario) {
+    const quedan = mercenariosDisponibles();
+    if (quedan < n) return { ok: false, motivo: quedan ? `Este año solo quedan ${quedan} para contratar.` : "Este año ya no quedan mercenarios para contratar. El año que viene llegan más." };
+    if (lugarLibre() < n) return { ok: false, motivo: "No hay lugar en las casas para alojarlos: construí casas." };
+    if (!alcanza(multiplicar(costoUnidad(tipo), n))) return { ok: false, motivo: "No te alcanza el oro." };
+    return { ok: true };
+  }
   if (cuenta(u.edificio) === 0) return { ok: false, motivo: `Necesitás un ${EDIFICIOS[u.edificio].nombre} terminado.` };
   if (libres() < n) return { ok: false, motivo: "No hay habitantes libres para alistar." };
   if (!alcanza(multiplicar(costoUnidad(tipo), n))) return { ok: false, motivo: "No te alcanzan los recursos." };
@@ -1777,10 +1786,31 @@ function puedeEntrenar(tipo, n = 1) {
 function entrenar(tipo, n = 1) {
   if (!puedeEntrenar(tipo, n).ok) return false;
   pagar(multiplicar(costoUnidad(tipo), n));
-  estado.habitantes -= n;            // el habitante pasa a ser soldado
   estado.ejercito[tipo] += n;
+  if (UNIDADES[tipo].mercenario) {
+    estado.contratados = { turno: estado.turno, n: (estado.contratados && estado.contratados.turno === estado.turno ? estado.contratados.n : 0) + n };
+    anotar(`🪙 Contratás ${n} ${plural(n, "mercenario", "mercenarios")}. Cobran ${MERCENARIOS.sueldo} 💰 por año cada uno.`);
+    return true;
+  }
+  estado.habitantes -= n;            // el habitante pasa a ser soldado
   anotar(`Entrenás ${n} ${UNIDADES[tipo].nombre.toLowerCase()}.`);
   return true;
+}
+
+// ---------- Mercenarios ----------
+
+const mercenarios = () => (UNIDADES.mercenarios && estado.ejercito.mercenarios) || 0;
+// Cuántos se pueden contratar todavía este año
+const mercenariosDisponibles = () => MERCENARIOS.porAnio - (estado.contratados && estado.contratados.turno === estado.turno ? estado.contratados.n : 0);
+
+// Después de pagar los sueldos: si el oro quedó en negativo, los que no cobraron se van
+function pagarMercenarios() {
+  if (estado.rec.oro >= 0 || !mercenarios()) return;
+  const seVan = Math.min(mercenarios(), Math.ceil(-estado.rec.oro / MERCENARIOS.sueldo));
+  estado.rec.oro = Math.max(0, estado.rec.oro + seVan * MERCENARIOS.sueldo);
+  estado.ejercito.mercenarios -= seVan;
+  if (estado.cansadas && estado.cansadas.mercenarios) estado.cansadas.mercenarios = Math.min(estado.cansadas.mercenarios, estado.ejercito.mercenarios);
+  anotar(`🪙 ¡No alcanzó el oro para los sueldos! ${seVan === 1 ? "Un mercenario se va" : `${seVan} mercenarios se van`} sin cobrar.`, "mal");
 }
 
 const bonusAtaque = () => 1 + efecto("ataque");
@@ -2539,6 +2569,7 @@ function terminarTurno() {
 
   // 1) Producción
   for (const r in b) estado.rec[r] += b[r];
+  pagarMercenarios();
   avanzarMeta();
 
   // 2) Hambre
