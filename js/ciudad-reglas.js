@@ -5,24 +5,104 @@ let estado = null;
 
 // ---------- Partida nueva ----------
 
-function partidaNueva() {
+// historia (opcional): el id de una etapa del Modo historia (ver data/historia.js)
+function partidaNueva(historia = null) {
   const lotes = Array(INICIO.lotes).fill(null);
   lotes[INICIO.loteRegia] = { tipo: "regia", falta: 0 };
   const ejercito = {};
   for (const u in UNIDADES) ejercito[u] = 0;
-  const enemigos = {};
-  for (const id in ENEMIGOS) enemigos[id] = enemigoNuevo(id);
   const nueva = {
     turno: 1,
     rec: { ...INICIO.recursos },
     habitantes: INICIO.habitantes,
-    lotes, techs: {}, ejercito, enemigos,
+    lotes, techs: {}, ejercito, enemigos: {},
     colonias: [], ejercitosRoma: [], ocupadas: [],
     saqueos: 0, cansadas: {}, periodo: 0, apoyo: APOYO.inicio, fama: 0,
     log: [], terminado: false, resultado: null,
   };
-  prepararMapa(nueva);
+  if (historia && HISTORIA[historia]) nueva.historia = historia;
+  aplicarHistoria(nueva);   // (los pueblos de esa época, antes de armar sus ejércitos)
+  for (const id in ENEMIGOS) nueva.enemigos[id] = enemigoNuevo(id);
+  if (nueva.historia) armarEtapa(nueva);
+  else prepararMapa(nueva);
   return nueva;
+}
+
+// ---------- Modo historia ----------
+// Los pueblos tal como son en el juego normal, para volver a dejarlos así al cambiar de partida
+const ENEMIGOS_BASE = JSON.parse(JSON.stringify(ENEMIGOS));
+const etapa = (partida = estado) => (partida && partida.historia && HISTORIA[partida.historia]) || null;
+
+// Deja los pueblos como son en la época de esa partida (nombres, capitales, ciudades, fuerza).
+// Los pueblos que en esa época no existen (los de "unir") quedan sin capital ni ciudades: d.fuera = true.
+function aplicarHistoria(partida) {
+  const h = etapa(partida);
+  for (const id in ENEMIGOS) {
+    const d = ENEMIGOS[id];
+    for (const k in d) delete d[k];
+    Object.assign(d, JSON.parse(JSON.stringify(ENEMIGOS_BASE[id])));
+    if (!h) continue;
+    if (h.pueblos && h.pueblos[id]) Object.assign(d, JSON.parse(JSON.stringify(h.pueblos[id])));
+    if (h.unir && h.unir[id]) Object.assign(d, { fuera: true, x: -1000, y: -1000, ciudades: [] });
+  }
+  CIUDADES_EN.clear();
+  for (const id in ENEMIGOS) ciudadesExtra(id).forEach((c, k) => CIUDADES_EN.set(c.y * MAPA_ANCHO + c.x, { id, k }));
+}
+
+// Arma una partida del Modo historia: el mapa de la época, Roma ya crecida, sus tecnologías y su ejército
+function armarEtapa(p) {
+  const h = etapa(p);
+  for (const id of [...(h.conquistados || []), ...Object.keys(h.unir || {})]) p.enemigos[id].vivo = false;
+  prepararMapa(p);
+  // Ciudades romanas que no salen de ningún pueblo conquistado, y las de los pueblos vivos que quedaron en tierra romana
+  for (const c of h.ciudadesRoma || []) {
+    const lotes = Array(CONQUISTA.lotes).fill(null);
+    lotes[CONQUISTA.lotePlaza] = { tipo: "plaza", falta: 0 };
+    CONQUISTA.edificios.forEach((tipo, k) => { lotes[k] = { tipo, falta: 0 }; });
+    p.colonias.push({ nombre: c.nombre, x: c.x, y: c.y, lotes, historica: true });
+    p.duenos[c.y * MAPA_ANCHO + c.x] = "roma";
+  }
+  for (const id in ENEMIGOS)
+    if (p.enemigos[id].vivo) ciudadesExtra(id).forEach((c, k) => { if (p.duenos[c.y * MAPA_ANCHO + c.x] === "roma") sumarCiudadConquistada(id, p, k); });
+  // Roma
+  p.periodo = h.periodo || 0;
+  for (const t of h.techs || []) {
+    if (PERIODOS.some((per) => per.id === t)) { for (const id in TECNOLOGIAS) if (TECNOLOGIAS[id].periodo === t) p.techs[id] = true; }
+    else if (TECNOLOGIAS[t]) p.techs[t] = true;
+  }
+  p.rec = { ...INICIO.recursos, ...h.recursos };
+  p.habitantes = h.habitantes || INICIO.habitantes;
+  if (h.apoyo !== undefined) p.apoyo = h.apoyo;
+  p.fama = h.fama || 0;
+  p.lotes = Array(INICIO.lotes + NIVELES.terrenos * ((h.nivelRoma || 1) - 1)).fill(null);
+  p.lotes[INICIO.loteRegia] = { tipo: "regia", falta: 0 };
+  let i = 0;
+  for (const tipo of h.edificios || []) {
+    while (i < p.lotes.length && p.lotes[i]) i++;
+    if (i < p.lotes.length) p.lotes[i] = { tipo, falta: 0 };
+  }
+  for (const u in h.ejercito || {}) p.ejercito[u] = h.ejercito[u];
+  p.barcos = h.barcos || 0;
+  p.flota = h.naves || 0;
+  // Vasallos y guerras que ya están en marcha
+  for (const id of h.vasallos || []) Object.assign(p.enemigos[id], { vasallo: 1, guerra: false, proximo: null });
+  for (const id in h.guerras || {}) Object.assign(p.enemigos[id], { guerra: true, marcador: 0, proximo: 1 + h.guerras[id] });
+  // Lo que ya conocés del mundo
+  if (h.conocido) {
+    for (let y = h.conocido.y[0]; y <= h.conocido.y[1]; y++)
+      for (let x = h.conocido.x[0]; x <= h.conocido.x[1]; x++) if (dentro(x, y)) p.visto[y * MAPA_ANCHO + x] = 1;
+  }
+  revelarTerritorio(p);
+  esconderMapas(p);
+}
+
+// Año de la historia real (en el Modo historia) o el año de tu reinado
+function textoAnio(partida = estado) {
+  const h = etapa(partida);
+  if (!h) return `Año ${partida.turno}`;
+  let a = h.anio + partida.turno - 1;
+  if (h.anio < 0 && a >= 0) a++;   // (no existe el año 0)
+  return a < 0 ? `${-a} a.C.` : `${a} d.C.`;
 }
 
 // Estado inicial de un pueblo
@@ -33,6 +113,8 @@ const enemigoNuevo = (id) => ({
 
 // Agrega el mapa a una partida (también arregla las partidas guardadas con el mapa viejo)
 function prepararMapa(partida) {
+  aplicarHistoria(partida);
+  const h = etapa(partida);
   // Pueblos: se borran los que ya no existen y se agregan los nuevos
   for (const id in partida.enemigos) if (!ENEMIGOS[id]) delete partida.enemigos[id];
   for (const id in ENEMIGOS) {
@@ -46,9 +128,18 @@ function prepararMapa(partida) {
     partida.duenos = [];
     for (let y = 0; y < MAPA_ALTO; y++) {
       for (let x = 0; x < MAPA_ANCHO; x++) {
-        const id = duenoInicial(x, y);
+        let id = duenoInicial(x, y);
+        if (h && h.unir && h.unir[id]) id = h.unir[id];   // (en el Modo historia, pueblos que en esa época son parte de otro)
         partida.duenos.push(id && id !== "roma" && !partida.enemigos[id].vivo ? "roma" : id);
       }
+    }
+    // Modo historia: zonas que en esa época son de otro pueblo (o de Roma)
+    for (const t of (h && h.tierras) || []) {
+      for (let y = t.y[0]; y <= t.y[1]; y++)
+        for (let x = t.x[0]; x <= t.x[1]; x++) {
+          const i = y * MAPA_ANCHO + x;
+          if (dentro(x, y) && partida.duenos[i] === t.de) partida.duenos[i] = t.a;
+        }
     }
     // Las ciudades fundadas en el mapa viejo se mudan a un lugar libre de tu territorio
     const puestas = [];
@@ -71,7 +162,7 @@ function prepararMapa(partida) {
   ponerIndependientes(partida);
   // Los pueblos que ya conquistaste te dan su ciudad (también en partidas guardadas de antes)
   partida.colonias = partida.colonias || [];
-  for (const id in ENEMIGOS) if (!partida.enemigos[id].vivo) sumarCiudadesDelPueblo(id, partida);
+  for (const id in ENEMIGOS) if (!partida.enemigos[id].vivo && !ENEMIGOS[id].fuera) sumarCiudadesDelPueblo(id, partida);
   // Niebla: al empezar solo conocés tu territorio y lo que está pegado a él
   if (!partida.visto || partida.visto.length !== MAPA_ANCHO * MAPA_ALTO) {
     partida.visto = Array(MAPA_ANCHO * MAPA_ALTO).fill(0);
@@ -100,7 +191,7 @@ function ponerIndependientes(partida) {
   partida.independientes = partida.independientes || [];
   for (const id in ENEMIGOS) {
     const d = ENEMIGOS[id];
-    if (!d.independiente || partida.independientes.includes(id)) continue;
+    if (!d.independiente || d.fuera || partida.independientes.includes(id)) continue;
     const dueno = partida.enemigos[id].vivo ? id : "roma";
     partida.duenos[d.y * MAPA_ANCHO + d.x] = dueno;
     for (const c of vecinas(d.x, d.y)) {
@@ -1600,7 +1691,7 @@ function balance() {
   // Tributos de pueblos conquistados
   for (const id in estado.enemigos) {
     // (los vasallos pagan solo una parte)
-    const parte = !estado.enemigos[id].vivo ? 1 : esVasallo(id) ? VASALLAJE.tributo : 0;
+    const parte = ENEMIGOS[id].fuera ? 0 : !estado.enemigos[id].vivo ? 1 : esVasallo(id) ? VASALLAJE.tributo : 0;
     if (!parte) continue;
     const t = ENEMIGOS[id].tributo;
     for (const r in t) b[r] += t[r] * parte * (1 + efecto("tributo"));
@@ -1746,8 +1837,9 @@ const extraAlrededor = (i, tipo, recurso) => {
 const iconoCiudad = (i) => ICONOS_CIUDAD[i === 0 ? "roma" : esConquistada(i) ? "conquistada" : "fundada"];
 
 // Cuántas ciudades fundaste vos (sin contar las conquistadas)
-const fundadas = () => (estado.colonias || []).filter((c) => !c.conquistada).length;
-const esConquistada = (i) => i > 0 && !!(estado.colonias[i - 1] && estado.colonias[i - 1].conquistada);
+const fundadas = () => (estado.colonias || []).filter((c) => !c.conquistada && !c.historica).length;
+// (las ciudades romanas con las que arranca una etapa del Modo historia cuentan como conquistadas)
+const esConquistada = (i) => i > 0 && !!(estado.colonias[i - 1] && (estado.colonias[i - 1].conquistada || estado.colonias[i - 1].historica));
 
 // Nombre que le pusiste a una ciudad conquistada (o null si todavía no es tuya)
 function nombreConquistada(id, k) {
@@ -1963,7 +2055,7 @@ function requisitosPeriodo() {
     lista.push({ texto: `${r.habitantes} habitantes (tenés ${estado.habitantes})`, ok: estado.habitantes >= r.habitantes });
   }
   if (r.conquistas) {
-    const n = Object.values(estado.enemigos).filter((e) => !e.vivo).length;
+    const n = Object.keys(estado.enemigos).filter((id) => !estado.enemigos[id].vivo && !ENEMIGOS[id].fuera).length;
     lista.push({ texto: `Conquistar ${r.conquistas} pueblos vecinos (llevás ${n})`, ok: n >= r.conquistas });
   }
   for (const id of r.pueblos || []) {
@@ -3129,7 +3221,11 @@ function revisarFin() {
   }
   // Se gana al conquistar a todos los pueblos del Mediterráneo (los lejanos y las ciudades independientes no hacen falta).
   // Si ya ganaste y elegiste seguir jugando (estado.gano = año de la victoria), no se vuelve a avisar.
-  if (!estado.gano && Object.keys(ENEMIGOS).every((id) => ENEMIGOS[id].lejano || ENEMIGOS[id].independiente || !estado.enemigos[id].vivo)) {
+  // En el Modo historia se gana al cumplir el objetivo de la etapa (conquistar esos pueblos o hacerlos vasallos).
+  const h = etapa();
+  const gano = h ? h.objetivo.pueblos.every((id) => !estado.enemigos[id].vivo || estado.enemigos[id].vasallo)
+                 : Object.keys(ENEMIGOS).every((id) => ENEMIGOS[id].lejano || ENEMIGOS[id].independiente || !estado.enemigos[id].vivo);
+  if (!estado.gano && gano) {
     estado.terminado = true;
     estado.resultado = "victoria";
     return true;

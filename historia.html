@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Imperium – Modo historia</title>
+  <!-- Se cargan con la hora en la dirección para que el navegador nunca use copias viejas de los archivos -->
+  <script>
+    for (const f of ["css/estilo.css"]) document.write(`<link rel="stylesheet" href="${f}?v=${Date.now()}">`);
+    document.write(`<script src="data/historia.js?v=${Date.now()}"><\/script>`);
+  </script>
+</head>
+<body class="menu">
+  <h1 class="menu-titulo">📜 Modo historia</h1>
+  <p class="menu-sub">Elegí en qué momento de la historia de Roma querés empezar</p>
+  <div class="etapas" id="etapas"></div>
+  <p class="menu-sub"><small>Si tenés una partida de Rey de Roma empezada, se guarda sola en 📚 Partidas.</small></p>
+  <a class="menu-volver" href="index.html">⬅ Volver al menú</a>
+  <script>
+    // Una tarjeta por etapa (los datos están en data/historia.js)
+    document.getElementById("etapas").innerHTML = Object.entries(HISTORIA).map(([id, h]) => `
+      <div class="etapa">
+        <span class="modo-icono">${h.icono}</span>
+        <h2>${h.nombre}</h2>
+        <span class="fecha">${h.fecha}</span>
+        <p>${h.resumen}</p>
+        <p class="objetivo">🎯 ${h.objetivo.texto}</p>
+        <a class="jugar" href="ciudad.html?historia=${id}">⚔️ Jugar</a>
+        <a class="mapa" href="ciudad.html?ver=mapa&historia=${id}">🗺️ Ver el mapa</a>
+      </div>`).join("");
+  </script>
+</body>
+</html>

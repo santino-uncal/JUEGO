@@ -109,7 +109,7 @@ const signo = (n) => (n > 0 ? "+" + n : "" + n);
 
 function dibujarRecursos() {
   const b = balance();
-  let html = `<span>📅 Año <b>${estado.turno}</b></span>`;
+  let html = `<span>📅 <b>${textoAnio()}</b></span>`;
   for (const r in RECURSOS) {
     const clase = b[r] < 0 ? "neg" : "";
     html += `<span title="${RECURSOS[r].nombre}">${RECURSOS[r].icono} <b>${Math.floor(estado.rec[r])}</b> <small class="${clase}">${signo(b[r])}</small></span>`;
@@ -863,10 +863,10 @@ function dibujarMapa() {
   }
   // Ciudades: Roma, las fundadas y las capitales que ya viste
   capa.lugares.push({ x: MAPA.roma.x, y: MAPA.roma.y, icono: ICONOS_CIUDAD.roma, nombre: "Roma", mio: true, capital: true });
-  estado.colonias.forEach((c) => { if (!c.conquistada) capa.lugares.push({ x: c.x, y: c.y, icono: ICONOS_CIUDAD.fundada, nombre: c.nombre, mio: true }); });
+  estado.colonias.forEach((c) => { if (!c.conquistada) capa.lugares.push({ x: c.x, y: c.y, icono: ICONOS_CIUDAD[c.historica ? "conquistada" : "fundada"], nombre: c.nombre, mio: true }); });
   for (const id in ENEMIGOS) {
     const d = ENEMIGOS[id];
-    if (!vista(d.x, d.y)) continue;
+    if (d.fuera || !vista(d.x, d.y)) continue;
     const vivo = estado.enemigos[id].vivo;
     capa.lugares.push({ x: d.x, y: d.y, icono: ICONOS_CIUDAD[!vivo ? "conquistada" : d.independiente ? "independiente" : "enemiga"], nombre: (esVasallo(id) ? "👑 " : "") + ((!vivo && nombreConquistada(id)) || d.ciudad), mio: !vivo, vasallo: esVasallo(id), capital: vivo && !d.independiente });
   }
@@ -1802,7 +1802,7 @@ function infoZona() {
   if (col) {
     const conq = estado.colonias[col - 1].conquistada;
     const antes = estado.colonias[col - 1].ciudad === undefined ? "capital" : "ciudad";
-    return `<h3>${iconoCiudad(col)} ${estado.colonias[col - 1].nombre}</h3><p>${conq ? `Antigua ${antes} de ${pueblo(conq)}, ahora es de Roma` : "Una ciudad fundada por Roma"}: puede tener todos los edificios que tiene Roma. Comparte con Roma los recursos y los habitantes.</p>
+    return `<h3>${iconoCiudad(col)} ${estado.colonias[col - 1].nombre}</h3><p>${conq ? `Antigua ${antes} de ${pueblo(conq)}, ahora es de Roma` : estado.colonias[col - 1].historica ? "Una ciudad romana desde hace mucho" : "Una ciudad fundada por Roma"}: puede tener todos los edificios que tiene Roma. Comparte con Roma los recursos y los habitantes.</p>
       ${esPuertaRuta(x, y) ? `<p>🐫 Acá empieza la ${RUTAS_COMERCIALES.nombre}: las caravanas te dejan <b>+${RUTAS_COMERCIALES.oro} 💰 por año</b>.</p>` : ""}
       <button data-accion="ver-ciudad" data-ciudad="${col}">🏛️ Ver la ciudad</button>`;
   }
@@ -2384,7 +2384,9 @@ function mostrarFin() {
     <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
     return;
   }
-  abrirModal(`<h2>¡Ave, ${PERIODOS[periodoActual()].titulo}! 🏆</h2><p>Sometiste a todos los pueblos del Mediterráneo en ${estado.turno} años. Roma domina el <i>Mare Nostrum</i>.</p>
+  const h = etapa();
+  abrirModal(`<h2>¡Ave, ${PERIODOS[periodoActual()].titulo}! 🏆</h2><p>${h ? `${h.icono} <b>${h.nombre}</b>: ¡cumpliste el objetivo en ${estado.turno} año${estado.turno === 1 ? "" : "s"} (en el año ${textoAnio()})! ${h.victoria}`
+    : `Sometiste a todos los pueblos del Mediterráneo en ${estado.turno} años. Roma domina el <i>Mare Nostrum</i>.`}</p>
     <p>Podés seguir jugando esta partida, o guardarla para volver a ella cuando quieras y empezar otra.</p>
     <div class="fila centrado"><button data-accion="seguir">🏛️ Seguir jugando</button>
     <button data-accion="guardar-y-nueva" class="claro">💾 Guardarla y empezar otra</button></div>`);
@@ -2672,6 +2674,7 @@ document.addEventListener("click", (ev) => {
     }
     case "cerrar": cerrarModal(); return;
     case "nueva": empezarDeNuevo(); return;
+    case "reiniciar-etapa": empezarHistoria(estado.historia); return;
     case "tutorial": tutorialCiudad(); return;
     case "seguir": seguirJugando(); cerrarModal(); break;
     case "guardar-y-nueva":
@@ -2697,7 +2700,10 @@ $("btn-partidas").addEventListener("click", mostrarPartidas);
 $("btn-nueva").addEventListener("click", () => {
   abrirModal(`<h2>¿Empezar una partida nueva?</h2><p>Podés guardar la actual para volver a ella después (desde el botón 📚 Partidas).</p>
     <div class="fila centrado"><button data-accion="guardar-y-nueva">💾 Guardar la actual y empezar otra</button>
-    <button data-accion="nueva" class="claro">Empezar sin guardar</button><button data-accion="cerrar" class="claro">Cancelar</button></div>`);
+    <button data-accion="nueva" class="claro">Empezar sin guardar</button><button data-accion="cerrar" class="claro">Cancelar</button></div>
+    ${etapa() ? `<p><small>📜 Estás jugando la etapa <b>${etapa().nombre}</b> del Modo historia.</small></p>
+    <div class="fila centrado"><button data-accion="reiniciar-etapa" class="claro">🔁 Empezar de nuevo esta etapa</button>
+    <a href="historia.html" class="boton-link">📜 Elegir otra etapa</a></div>` : ""}`);
 });
 
 // ---------- Partidas guardadas ----------
@@ -2725,7 +2731,7 @@ function guardarLista(lista) {
 function archivar(p) {
   const lista = guardadas();
   lista.unshift({
-    turno: p.turno, gano: p.gano || null, periodo: p.periodo || 0,
+    turno: p.turno, gano: p.gano || null, periodo: p.periodo || 0, historia: p.historia || null, anio: textoAnio(p),
     conquistados: Object.values(p.enemigos).filter((e) => !e.vivo).length,
     fecha: new Date().toLocaleDateString("es-AR"),
     datos: empaquetar(p),
@@ -2739,7 +2745,8 @@ function seguirJugando() {
   estado.gano = estado.turno;
   estado.terminado = false;
   estado.resultado = null;
-  anotar("🏆 ¡Roma domina el Mediterráneo! Seguís gobernando: todavía quedan pueblos lejanos por conquistar.", "bien");
+  anotar(etapa() ? `🏆 ¡Cumpliste el objetivo de ${etapa().nombre}! Seguís gobernando: el mundo todavía es grande.`
+    : "🏆 ¡Roma domina el Mediterráneo! Seguís gobernando: todavía quedan pueblos lejanos por conquistar.", "bien");
 }
 
 const botonPartidas = () => (guardadas().length ? `<button data-accion="partidas" class="claro">📚 Partidas guardadas</button>` : "");
@@ -2748,9 +2755,9 @@ function mostrarPartidas() {
   const lista = guardadas();
   const filas = lista.map((g, i) => `
     <div class="item">
-      <div class="item-icono">${g.gano ? "🏆" : PERIODOS[g.periodo].icono}</div>
+      <div class="item-icono">${g.gano ? "🏆" : g.historia && HISTORIA[g.historia] ? HISTORIA[g.historia].icono : PERIODOS[g.periodo].icono}</div>
       <div class="item-texto">
-        <b>${g.gano ? `Ganada en el año ${g.gano}` : `Año ${g.turno}`}</b> <small>· ${PERIODOS[g.periodo].nombre}</small><br>
+        <b>${g.gano ? `Ganada en el año ${g.gano}` : g.anio || `Año ${g.turno}`}</b> <small>· ${g.historia && HISTORIA[g.historia] ? `📜 ${HISTORIA[g.historia].nombre}` : PERIODOS[g.periodo].nombre}</small><br>
         <small>${g.gano ? `Jugada hasta el año ${g.turno} · ` : ""}${g.conquistados} pueblo${g.conquistados === 1 ? "" : "s"} conquistado${g.conquistados === 1 ? "" : "s"} · guardada el ${g.fecha}</small>
       </div>
       <button data-accion="jugar-guardada" data-i="${i}">▶️ Jugar</button>
@@ -2840,23 +2847,55 @@ function empezarDeNuevo() {
   tutorialCiudad();   // cada partida nueva arranca con el tutorial (se puede saltear)
 }
 
+// Modo historia: empieza una etapa (ver data/historia.js). La partida que tenías se guarda en 📚 Partidas.
+function empezarHistoria(id) {
+  const h = HISTORIA[id];
+  estado = partidaNueva(id);
+  camara = null;
+  ciudadVista = 0;
+  loteElegido = null;
+  pestania = "construir";
+  anotar(h.intro, "turno");
+  anotar(`🎯 Objetivo: ${h.objetivo.texto}.`, "bien");
+  guardar();
+  dibujarTodo();
+  mostrarIntroHistoria();
+}
+
+function mostrarIntroHistoria() {
+  const h = etapa();
+  if (!h) return;
+  abrirModal(`<h2>${h.icono} ${h.nombre} · ${h.fecha}</h2><p>${h.intro}</p>
+    <p>🎯 <b>Objetivo:</b> ${h.objetivo.texto}.</p>
+    <p><small>Se juega igual que Rey de Roma, pero Roma ya está crecida y el mapa es el de esa época. Si es tu primera vez, mirá el 🎓 tutorial desde el panel de ayuda.</small></p>
+    <div class="fila centrado"><button data-accion="cerrar">⚔️ ¡A jugar!</button></div>`);
+}
+
 // ---------- Arranque ----------
 
 // Desde el menú se puede abrir solo el mapa (ciudad.html?ver=mapa) para mirarlo antes de jugar:
 // se arma una partida nueva con todo el mapa descubierto, que no se guarda ni pisa la que tenés.
+// Con ?ver=mapa&historia=punicas se ve el mapa de esa etapa del Modo historia.
 const soloMapa = new URLSearchParams(location.search).get("ver") === "mapa";
 if (soloMapa) {
   document.body.classList.add("solo-mapa");
   guardar = () => {};
-  estado = partidaNueva();
+  estado = partidaNueva(new URLSearchParams(location.search).get("historia"));
   estado.visto.fill(1);
   vistaActual = "mapa";
   dibujarTodo();
-  $("titulo").textContent = "🗺️ Mapa del mundo";
+  $("titulo").textContent = etapa() ? `🗺️ ${etapa().nombre} · ${etapa().fecha}` : "🗺️ Mapa del mundo";
   document.title = "Imperium – Mapa del mundo";
 } else {
 estado = cargar();
-if (estado) {
+// Desde el menú del Modo historia (ciudad.html?historia=punicas): la partida que tenías se guarda en 📚 Partidas
+const pedida = new URLSearchParams(location.search).get("historia");
+history.replaceState(null, "", location.pathname);   // (así al recargar la página no se vuelve a empezar)
+if (pedida && HISTORIA[pedida]) {
+  const guardada = !estado || estado.terminado || archivar(estado);
+  if (guardada) empezarHistoria(pedida);
+  else if (estado) dibujarTodo();
+} else if (estado) {
   dibujarTodo();
   if (estado.terminado) mostrarFin();
 } else {
