@@ -2626,6 +2626,7 @@ document.addEventListener("click", (ev) => {
       empezarDeNuevo();
       return;
     case "partidas": mostrarPartidas(); return;
+    case "copiar-partida": copiarPartida(); return;
     case "jugar-guardada": jugarGuardada(+d.i); return;
     case "borrar-guardada": preguntarBorrar(+d.i); return;
     case "borrar-guardada-si": borrarGuardada(+d.i); mostrarPartidas(); return;
@@ -2704,7 +2705,30 @@ function mostrarPartidas() {
   abrirModal(`<h2>📚 Partidas guardadas</h2>
     ${lista.length ? `<p><small>Al jugar una, la que tenés ahora se guarda en esta lista para que no la pierdas.</small></p><div class="lista">${filas}</div>`
                    : "<p>Todavía no guardaste ninguna partida.</p><p><small>Para guardar la que estás jugando, tocá <b>Nueva partida</b> y elegí <b>💾 Guardar la actual y empezar otra</b>.</small></p>"}
-    <div class="fila centrado"><button data-accion="cerrar" class="claro">Cerrar</button></div>`);
+    <h3>📤 Copiar la partida actual</h3>
+    <p><small>Copia tu partida como texto (año ${estado.turno}) para pegarla en otro lado, por ejemplo para mandarla si algo anda mal.</small></p>
+    <div class="fila centrado"><button data-accion="copiar-partida">📤 Copiar partida</button>
+      <button data-accion="cerrar" class="claro">Cerrar</button></div>
+    <p id="copia-partida"></p>`);
+}
+
+// Copia la partida actual como texto. Si el navegador no deja copiar solo, muestra el texto seleccionado para copiarlo a mano.
+function copiarPartida() {
+  const texto = empaquetar(estado);
+  const aviso = $("copia-partida");
+  const kb = Math.round(texto.length / 1024);
+  const aMano = () => {
+    aviso.innerHTML = `<small>No se pudo copiar solo: apretá <b>Ctrl+C</b> (ya está todo seleccionado).</small><textarea id="texto-partida" rows="4" style="width:100%" readonly></textarea>`;
+    const caja = $("texto-partida");
+    caja.value = texto;
+    caja.focus();
+    caja.select();
+  };
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    navigator.clipboard.writeText(texto)
+      .then(() => { aviso.innerHTML = `<span class="bien">✅ ¡Copiada! (${kb} KB). Ahora pegala donde quieras con <b>Ctrl+V</b>.</span>`; })
+      .catch(aMano);
+  } else aMano();
 }
 
 // Cambia la partida actual por una guardada (la actual pasa a la lista, salvo que la hayas perdido)
