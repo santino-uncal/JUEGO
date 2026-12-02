@@ -535,7 +535,7 @@ function ventanaGuerra(id) {
     const ct = zonas.length ? costoTerritorio(id, zonas) : { poder: 0 };
     html += `<p class="ayuda">Si ganás la guerra (+${PAZ.exigir}%), como te la declararon ellos podés pedir:
       <br>💰 <b>Recursos:</b> ${textoRecursos(recursosExigibles(id))}
-      <br>🚩 <b>Territorio:</b> ${zonas.length} zona${zonas.length === 1 ? "" : "s"} (las más pegadas a lo tuyo, sin ciudades), por ${textoCosto(ct)}
+      <br>🚩 <b>Territorio:</b> ${contarZonas(zonas)} zona${contarZonas(zonas) === 1 ? "" : "s"} (las más pegadas a lo tuyo, sin ciudades), por ${textoCosto(ct)}
       <br>o las dos cosas.</p>
       <div class="fila">
       ${botonNegociar("exigir", `data-enemigo="${id}" data-que="recursos"`, "💰 Recursos", puedeExigir(id, "recursos"), "Te dan recursos y se termina la guerra.")}
@@ -546,10 +546,10 @@ function ventanaGuerra(id) {
 
   // Zonas en juego
   const j = zonasEnJuego(id);
-  const ganasVistas = j.ganas.filter((i) => estado.visto[i]).length;
+  const ganasVistas = contarZonas(j.ganas.filter((i) => estado.visto[i]));
   html += `<h3>🗺️ Zonas en juego</h3>
-    <p class="ayuda">🟩 <b>Si ganás:</b> ${j.ofensiva ? `todo su territorio (${j.ganas.length} zonas)` : `${j.ganas.length} zona${j.ganas.length === 1 ? "" : "s"} suyas`}${ganasVistas < j.ganas.length ? ` (${ganasVistas} a la vista)` : ""}.
-    <br>🟧 <b>Si perdés:</b> ${j.ofensiva ? `pueden sacarte ${j.perdes.length} zona${j.perdes.length === 1 ? "" : "s"} tuyas` : `todo tu territorio (${j.perdes.length} zonas), Roma incluida`}.</p>
+    <p class="ayuda">🟩 <b>Si ganás:</b> ${j.ofensiva ? `todo su territorio (${contarZonas(j.ganas)} zonas)` : `${contarZonas(j.ganas)} zona${contarZonas(j.ganas) === 1 ? "" : "s"} suyas`}${ganasVistas < contarZonas(j.ganas) ? ` (${ganasVistas} a la vista)` : ""}.
+    <br>🟧 <b>Si perdés:</b> ${j.ofensiva ? `pueden sacarte ${contarZonas(j.perdes)} zona${contarZonas(j.perdes) === 1 ? "" : "s"} tuyas` : `todo tu territorio (${contarZonas(j.perdes)} zonas), Roma incluida`}.</p>
     <button data-accion="ver-zonas-guerra" data-enemigo="${id}" class="claro">🗺️ Ver en el mapa</button>`;
 
   // Lo que puede hacer tu rival
@@ -569,8 +569,8 @@ function dibujarAvisoGuerra(j) {
   if (!j) return;
   const d = ENEMIGOS[guerraEnMapa];
   caja.innerHTML = `<b>${d.icono} Guerra con ${pueblo(guerraEnMapa)}</b>
-    <span><i class="muestra" style="background:#2ebe50"></i> Si ganás, te llevás estas (${j.ganas.length})</span>
-    <span><i class="muestra" style="background:#ff9600"></i> Si perdés, te sacan ${j.ofensiva ? `estas (${j.perdes.length})` : "todo"}</span>
+    <span><i class="muestra" style="background:#2ebe50"></i> Si ganás, te llevás estas (${contarZonas(j.ganas)})</span>
+    <span><i class="muestra" style="background:#ff9600"></i> Si perdés, te sacan ${j.ofensiva ? `estas (${contarZonas(j.perdes)})` : "todo"}</span>
     <span class="botones"><button data-accion="ver-guerra" data-enemigo="${guerraEnMapa}" class="claro">🕊️ Negociar</button>
     <button data-accion="dejar-zonas-guerra" class="claro">✖️ Dejar de marcar</button></span>`;
 }
@@ -1053,20 +1053,27 @@ function pintarMapa() {
   // Lado compartido con cada uno: entre las puntas 1-2, 2-3 y 3-4.
   if (!lejos) {
     const borde = new Path2D();
+    const bordeZona = new Path2D();   // bordes de las zonas medianas y grandes (bloques de hexágonos)
     for (let y = y0; y <= y1; y++) {
       const dirs = direcciones(y);
       for (let x = x0; x <= x1; x++) {
         if (!vista(x, y) || !esTierra(x, y)) continue;
         const d = duenoDe(x, y);
+        const b = BLOQUE[y * MAPA_ANCHO + x];
         const cx = centroHexX(x, y), cy = centroHexY(y);
         for (let k = 0; k < 3; k++) {
           const vx = x + dirs[k][0], vy = y + dirs[k][1];
-          if (!vista(vx, vy) || !esTierra(vx, vy) || duenoDe(vx, vy) === d) continue;
-          borde.moveTo(cx + puntas[k + 1][0] * r, cy + puntas[k + 1][1] * r);
-          borde.lineTo(cx + puntas[k + 2][0] * r, cy + puntas[k + 2][1] * r);
+          if (!vista(vx, vy) || !esTierra(vx, vy)) continue;
+          const path = duenoDe(vx, vy) !== d ? borde : (b >= 0 || BLOQUE[vy * MAPA_ANCHO + vx] >= 0) && BLOQUE[vy * MAPA_ANCHO + vx] !== b ? bordeZona : null;
+          if (!path) continue;
+          path.moveTo(cx + puntas[k + 1][0] * r, cy + puntas[k + 1][1] * r);
+          path.lineTo(cx + puntas[k + 2][0] * r, cy + puntas[k + 2][1] * r);
         }
       }
     }
+    ctx.strokeStyle = "rgba(40,28,16,.45)";
+    ctx.lineWidth = Math.max(1, e / 14);
+    ctx.stroke(bordeZona);
     ctx.strokeStyle = "#3b2f22";
     ctx.lineWidth = Math.max(1, e / 8);
     ctx.stroke(borde);
@@ -1190,6 +1197,40 @@ function pintarMapa() {
   ctx.font = `${Math.max(10, Math.round(e * 0.7))}px sans-serif`;
   for (const i of capaMapa.viajes) {
     if (enPantalla(i)) ctx.fillText("🧭", centroHexX(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)), centroHexY(Math.floor(i / MAPA_ANCHO)));
+  }
+
+  // Dónde empiezan las zonas medianas y grandes: un hexágono enorme alrededor de Roma, con línea de puntos blanca
+  {
+    const rc = cubo(MAPA.roma.x, MAPA.roma.y);
+    const pantalla = (q, r) => [camara.ox + (q + r / 2 + 0.5) * e, camara.oy + (RADIO_HEX + r * FILA_HEX) * e];
+    const DIRS_CUBO = [[1, -1], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1]];   // (q, r) de las 6 puntas
+    ctx.save();
+    ctx.setLineDash([Math.max(3, e * 0.6), Math.max(4, e * 0.6)]);
+    ctx.strokeStyle = "rgba(255,255,255,.55)";
+    ctx.lineWidth = Math.max(1.5, e / 6);
+    ctx.fillStyle = "rgba(255,255,255,.85)";
+    ctx.font = `bold ${Math.max(11, Math.min(18, Math.round(e * 0.9)))}px sans-serif`;
+    for (const t of TAMANO_ZONAS.slice(0, -1)) {
+      const R = t.hasta - 0.5;   // justo en el borde entre un tamaño y el siguiente
+      ctx.beginPath();
+      DIRS_CUBO.forEach(([dq, dr], k) => {
+        const [px, py] = pantalla(rc[0] + dq * R, rc[1] + dr * R);
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      });
+      ctx.closePath();
+      // (primero una línea oscura abajo, para que la blanca se vea también sobre tierra clara)
+      ctx.strokeStyle = "rgba(40,28,16,.35)";
+      ctx.lineWidth = Math.max(3, e / 3);
+      ctx.stroke();
+      ctx.strokeStyle = "rgba(255,255,255,.8)";
+      ctx.lineWidth = Math.max(1.5, e / 6);
+      ctx.stroke();
+      // cartelito arriba: desde acá, zonas del tamaño siguiente
+      const sig = TAMANO_ZONAS[TAMANO_ZONAS.indexOf(t) + 1];
+      const [lx, ly] = pantalla(rc[0] + R / 2, rc[1] - R);
+      ctx.fillText(`↑ zonas ${sig.nombre === "grande" ? "grandes" : sig.nombre + "s"}`, lx, ly - Math.max(8, e * 0.6));
+    }
+    ctx.restore();
   }
 
   // Ruta de la Seda: línea punteada entre las paradas que ya viste
@@ -1674,10 +1715,13 @@ function tarjetaEjercito(ej, enMapa) {
   const tropas = Object.keys(ej.tropas).filter((u) => ej.tropas[u] > 0).map((u) => `${UNIDADES[u].icono} ${ej.tropas[u]} ${UNIDADES[u].nombre.toLowerCase()}`).join(" · ");
   const pd = puedeDisolver(ej), pr = puedeReforzar(ej);
   const camino = ej.destino ? caminoEjercito(ej, ej.destino.x, ej.destino.y) : null;
+  // Zonas que le faltan (en las zonas medianas y grandes, varios hexágonos cuentan como una)
+  const faltan = camino ? Math.max(1, Math.round(largoViaje([0, ...camino.map((c) => c.y * MAPA_ANCHO + c.x)]))) : 0;
+  const quedan = Math.round(ej.pasos * 10) / 10;
   const n = ej.num;
   return `<div class="alerta ejercito-mio"><h3>${EJERCITOS_ROMA.icono} ${nombreEjercito(ej)}${enMapa && misEjercitosEn(ej.x, ej.y).length > 1 ? ` <small>(tocá otra vez la zona para elegir otro)</small>` : ""}</h3>
-    <p>${tropas}<br><small>Ataque ~${Math.round(ataqueEjercito(ej.tropas, ej.x, ej.y))} · Está en ${nombreZona(ej.x, ej.y)} · Avanza ${pasosPorAnio(ej.tropas)} zonas por año (este año le ${ej.pasos === 1 ? "queda 1" : `quedan ${ej.pasos}`})</small></p>
-    ${ej.destino ? `<p>🎯 Va hacia <b>${nombreZona(ej.destino.x, ej.destino.y)}</b>${camino ? ` (${plural(camino.length, "falta 1 zona", `faltan ${camino.length} zonas`)})` : ""}.</p>` : ""}
+    <p>${tropas}<br><small>Ataque ~${Math.round(ataqueEjercito(ej.tropas, ej.x, ej.y))} · Está en ${nombreZona(ej.x, ej.y)} (zona ${tamanoZona(ej.x, ej.y).nombre}) · Avanza ${pasosPorAnio(ej.tropas)} zonas por año (este año le ${quedan === 1 ? "queda 1" : `quedan ${String(quedan).replace(".", ",")}`})</small></p>
+    ${ej.destino ? `<p>🎯 Va hacia <b>${nombreZona(ej.destino.x, ej.destino.y)}</b>${camino && camino.length ? ` (${plural(faltan, "falta 1 zona", `faltan ${faltan} zonas`)})` : ""}.</p>` : ""}
     <div class="fila">
       ${enMapa ? "" : `<button data-accion="ejercito-ver" data-num="${n}" class="claro">🗺️ Ver en el mapa</button>`}
       <button data-accion="ejercito-destino" data-num="${n}" ${estado.terminado ? "disabled" : ""}>🎯 ${ej.destino ? "Cambiar destino" : "Elegir destino"}</button>
@@ -1723,6 +1767,14 @@ function infoEjercitos() {
   }).join("");
 }
 
+// Aviso para las zonas medianas y grandes (lejos de Roma): cuántos hexágonos junta la zona y qué pasa al tomarla
+function notaTamanoZona(x, y, queHace) {
+  const r = radioZona(x, y);
+  if (!r) return "";
+  return `<p class="ayuda">📏 <b>Zona ${tamanoZona(x, y).nombre}</b>: lejos de Roma las zonas juntan hasta ${hexagonosBloque(r)} hexágonos.
+    Tus ejércitos y exploradores las cruzan más rápido. ${queHace}.</p>`;
+}
+
 function infoZona() {
   if (!casillaElegida) {
     return `<p class="ayuda">Tocá una zona del mapa para ver de quién es. En rojo, el territorio de Roma.
@@ -1765,6 +1817,7 @@ function infoZona() {
     return `<h3>${ter.icono} ${ter.nombre} · tierra de nadie</h3>
       <p>Acá no vive ningún pueblo: no hace falta pelear. Podés ocuparla y pasa a ser territorio romano.<br>
       <small>Cuesta: ${textoCosto(costoOcupar())}${porMar(x, y) ? ` y un ${BARCOS.icono} barco (llega por mar)` : ""}</small></p>
+      ${notaTamanoZona(x, y, "Al ocuparla te quedás con todo el bloque de tierra de nadie que la rodea")}
       ${p.ok ? "" : `<p class="motivo"><small>${p.motivo}</small></p>`}
       <button data-accion="ocupar" ${p.ok && !estado.terminado ? "" : "disabled"}>🚩 Ocupar zona</button>`;
   }
@@ -1810,6 +1863,7 @@ function infoZona() {
   const marPosible = enGuerra && porMar(x, y) && costera(x, y);
   return `<h3>${titulo}</h3>
     <p>${detalle}<br><small>Defensa: ~${estimar(defensaZona(x, y))}${capital || otra ? ` · Para quedártela: ${textoCosto(costoZona(x, y))} de poder político (se paga solo si ganás)` : ""}</small></p>
+    ${capital ? "" : notaTamanoZona(x, y, otra ? "Si la tomás, te quedás también con el bloque de alrededor" : "Si la ganás, ocupás todo el bloque de una vez")}
     ${enGuerra && !marPosible ? `<p class="ayuda">⚔️ Para atacarla, mandá un ejército: ${estado.ejercitosRoma.length ? "elegí uno en el mapa o tocá el botón de abajo" : "armalo en la pestaña ⚔️ Ejército"}.</p>` : ""}
     ${marPosible && !p.ok ? `<p class="motivo"><small>${p.motivo}</small></p>` : ""}
     ${enGuerra

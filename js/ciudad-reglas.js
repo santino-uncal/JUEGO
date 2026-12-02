@@ -181,13 +181,18 @@ function mejoraExploracion(clave) {
   return total;
 }
 
-// Cuánto tarda un explorador: 1 año por cada EXPLORACION.porTurno casillas desde la zona tuya más cercana
+// Cuánto tarda un explorador: 1 año por cada EXPLORACION.porTurno zonas desde la zona tuya más cercana
+// (lejos de Roma las zonas son más grandes, así que se avanza más rápido)
 function turnosViaje(x, y) {
-  let d = Infinity;
+  let d = Infinity, desde = MAPA.roma;
   estado.duenos.forEach((dueno, i) => {
-    if (dueno === "roma") d = Math.min(d, distancia(x, y, i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)));
+    if (dueno !== "roma") return;
+    const cx = i % MAPA_ANCHO, cy = Math.floor(i / MAPA_ANCHO);
+    const dd = distancia(x, y, cx, cy);
+    if (dd < d) { d = dd; desde = { x: cx, y: cy }; }
   });
-  return Math.max(1, Math.ceil(d / (EXPLORACION.porTurno + mejoraExploracion("velocidad"))));
+  const zonas = distanciaViaje(desde.x, desde.y, x, y);
+  return Math.max(1, Math.ceil(zonas / (EXPLORACION.porTurno + mejoraExploracion("velocidad")) - 1e-9));
 }
 
 function puedeExplorar(x, y) {
@@ -262,7 +267,8 @@ function volverExploradores() {
   for (const ex of estado.exploradores) {
     if (estado.turno < ex.vuelve) { quedan.push(ex); continue; }
     const antes = Object.keys(ENEMIGOS).filter(descubierto);
-    revelar(ex.x, ex.y, EXPLORACION.radio + mejoraExploracion("radio"));
+    // (en las zonas grandes el explorador ve más lejos: el radio se cuenta en zonas)
+    revelar(ex.x, ex.y, (EXPLORACION.radio + mejoraExploracion("radio")) * anchoZona(ex.x, ex.y));
     let texto = "🧭 Vuelve un explorador y dibuja una parte nueva del mapa.";
     for (const id in ENEMIGOS) {
       if (descubierto(id) && !antes.includes(id)) texto += ` ¡Descubrió las tierras de los ${ENEMIGOS[id].nombre.toLowerCase()}!`;
@@ -333,7 +339,8 @@ function volverInvestigadores() {
 
 const valorCarga = (lleva) => Object.values(lleva).reduce((a, b) => a + b, 0);
 const distanciaRuta = (id) => distancia(MAPA.roma.x, MAPA.roma.y, ENEMIGOS[id].x, ENEMIGOS[id].y);
-const aniosRuta = (id) => Math.max(COMERCIO.minimo, Math.ceil(distanciaRuta(id) / COMERCIO.velocidad));
+// (los años se cuentan en zonas: las grandes, lejos de Roma, se cruzan más rápido)
+const aniosRuta = (id) => Math.max(COMERCIO.minimo, Math.ceil(distanciaViaje(MAPA.roma.x, MAPA.roma.y, ENEMIGOS[id].x, ENEMIGOS[id].y) / COMERCIO.velocidad - 1e-9));
 const rutaCon = (id) => (estado.rutas || []).find((r) => r.id === id);
 // Comerciantes que están en Roma esperando una ruta (uno por cada Casa del comerciante terminada)
 const comerciantesLibres = () => Math.max(0, cuenta("comerciante") - (estado.rutas || []).length);
@@ -439,6 +446,110 @@ const distancia = (x1, y1, x2, y2) => {
 const dentro = (x, y) => x >= 0 && y >= 0 && x < MAPA_ANCHO && y < MAPA_ALTO;
 const esTierra = (x, y) => dentro(x, y) && terreno(x, y) !== "~";
 
+// ---------- Tamaño de las zonas (ver TAMANO_ZONAS) ----------
+// Cerca de Roma cada hexágono es una zona chica; más lejos las zonas son medianas o grandes:
+// juntan un bloque de hexágonos, se cruzan más rápido y se ocupan de una sola vez.
+const tamanoPorDistancia = (d) => TAMANO_ZONAS.find((t) => t.hasta === undefined || d < t.hasta) || TAMANO_ZONAS[TAMANO_ZONAS.length - 1];
+// Ancho de la zona de cada casilla (se calcula una sola vez al cargar)
+const ANCHO_ZONA = new Uint8Array(MAPA_ANCHO * MAPA_ALTO);
+for (let y = 0; y < MAPA_ALTO; y++)
+  for (let x = 0; x < MAPA_ANCHO; x++) ANCHO_ZONA[y * MAPA_ANCHO + x] = tamanoPorDistancia(distancia(x, y, MAPA.roma.x, MAPA.roma.y)).ancho;
+const anchoZona = (x, y) => ANCHO_ZONA[y * MAPA_ANCHO + x] || 1;
+const tamanoZona = (x, y) => TAMANO_ZONAS.find((t) => t.ancho === anchoZona(x, y)) || TAMANO_ZONAS[0];
+// Radio del bloque: 0 = un solo hexágono, 1 = el hexágono y sus 6 vecinos, 3 = 37 hexágonos...
+const radioZona = (x, y) => (anchoZona(x, y) - 1) >> 1;
+// Cuántos hexágonos tiene un bloque de ese radio
+const hexagonosBloque = (r) => 3 * r * r + 3 * r + 1;
+// Cuánto vale una casilla como "zona" (en una zona grande, cada hexágono es un pedacito)
+const pesoCasilla = (i) => 1 / hexagonosBloque((ANCHO_ZONA[i] - 1) >> 1);
+// Cuántas zonas son estas casillas (lista de índices), contando las grandes como una sola
+const contarZonas = (lista) => {
+  let t = 0;
+  for (const i of lista) t += pesoCasilla(i);
+  return lista.length ? Math.max(1, Math.round(t)) : 0;
+};
+// Pasos de un ejército: se cuentan en fracciones de PASO_ZONA (para que cruzar 7 hexágonos de 1/7 dé justo 1)
+const PASO_ZONA = TAMANO_ZONAS.reduce((m, t) => { const mcd = (a, b) => (b ? mcd(b, a % b) : a); return m * t.ancho / mcd(m, t.ancho); }, 1);
+const redondearPasos = (p) => Math.round(p * PASO_ZONA) / PASO_ZONA;
+
+// Las zonas medianas y grandes son bloques fijos de hexágonos que encajan como baldosas (hexágonos de hexágonos).
+// BLOQUE dice a qué bloque pertenece cada casilla (un número que identifica el centro del bloque).
+// Los centros forman una red alrededor de Roma: dos centros vecinos están a 2r+1 hexágonos.
+const centroBloque = (q, s, r) => {
+  // coordenadas (q, s) relativas a Roma, en "axiales". Base de la red: (2r+1, -r) y (r, r+1)
+  const det = 3 * r * r + 3 * r + 1;
+  const a = ((r + 1) * q - r * s) / det, b = (r * q + (2 * r + 1) * s) / det;
+  let mejor = null, dmin = Infinity;
+  for (let ia = Math.floor(a) - 1; ia <= Math.floor(a) + 2; ia++)
+    for (let ib = Math.floor(b) - 1; ib <= Math.floor(b) + 2; ib++) {
+      const cq = ia * (2 * r + 1) + ib * r, cs = -ia * r + ib * (r + 1);
+      const dq = q - cq, ds = s - cs;
+      const d = Math.max(Math.abs(dq), Math.abs(ds), Math.abs(dq + ds));
+      if (d < dmin) { dmin = d; mejor = [cq, cs]; }
+    }
+  return mejor;
+};
+const BLOQUE = new Int32Array(MAPA_ANCHO * MAPA_ALTO);
+{
+  const rc = cubo(MAPA.roma.x, MAPA.roma.y);
+  for (let y = 0; y < MAPA_ALTO; y++)
+    for (let x = 0; x < MAPA_ANCHO; x++) {
+      const i = y * MAPA_ANCHO + x;
+      const r = (ANCHO_ZONA[i] - 1) >> 1;
+      if (!r) { BLOQUE[i] = -1; continue; }
+      const c = cubo(x, y);
+      const [cq, cs] = centroBloque(c[0] - rc[0], c[1] - rc[1], r);
+      BLOQUE[i] = (cq + 3000) * 6000 + (cs + 3000);
+    }
+}
+// Centro (x, y) del bloque de una casilla
+function centroDeBloque(x, y) {
+  const k = BLOQUE[y * MAPA_ANCHO + x];
+  if (k < 0) return { x, y };
+  const rc = cubo(MAPA.roma.x, MAPA.roma.y);
+  const q = Math.floor(k / 6000) - 3000 + rc[0], s = (k % 6000) - 3000 + rc[1];
+  return { x: q + (s - (s & 1)) / 2, y: s };
+}
+
+// Las casillas de la zona de (x, y) que cumplen "sirve", empezando por (x, y).
+// Zona chica: solo esa casilla (o, con r, las que están a r pasos). Mediana o grande: todo su bloque.
+function bloqueDe(x, y, sirve, r = 0) {
+  const lista = [{ x, y }];
+  const k = BLOQUE[y * MAPA_ANCHO + x];
+  const c = k < 0 ? { x, y } : centroDeBloque(x, y);
+  const rr = k < 0 ? r : radioZona(x, y);
+  for (let dy = -rr; dy <= rr; dy++)
+    for (let dx = -rr - 1; dx <= rr + 1; dx++) {
+      const cx = c.x + dx, cy = c.y + dy;
+      if ((cx === x && cy === y) || !dentro(cx, cy) || distancia(c.x, c.y, cx, cy) > rr) continue;
+      if (k >= 0 && BLOQUE[cy * MAPA_ANCHO + cx] !== k) continue;
+      if (sirve(cx, cy)) lista.push({ x: cx, y: cy });
+    }
+  return lista;
+}
+
+// Distancia "de viaje" en línea recta: cuántas zonas hay que cruzar (las grandes cuentan como una sola).
+function distanciaViaje(x1, y1, x2, y2) {
+  const d = distancia(x1, y1, x2, y2);
+  if (!d) return 0;
+  const a = cubo(x1, y1), b = cubo(x2, y2), r = cubo(MAPA.roma.x, MAPA.roma.y);
+  const n = Math.min(d, 200);
+  let suma = 0;
+  for (let k = 0; k < n; k++) {
+    const t = (k + 0.5) / n;
+    const p = [0, 1, 2].map((c) => a[c] + (b[c] - a[c]) * t);
+    const dr = Math.round(Math.max(Math.abs(p[0] - r[0]), Math.abs(p[1] - r[1]), Math.abs(p[2] - r[2])));
+    suma += 1 / tamanoPorDistancia(dr).ancho;
+  }
+  return suma * d / n;
+}
+// Lo mismo pero siguiendo un camino (lista de índices de casillas, la primera es donde se sale)
+function largoViaje(camino) {
+  let t = 0;
+  for (let k = 1; k < camino.length; k++) t += 1 / ANCHO_ZONA[camino[k]];
+  return t;
+}
+
 // Letra del mapa → "roma", el id del pueblo, o null (mar o tierra de nadie)
 function duenoInicial(x, y) {
   const letra = MAPA.duenos[y][x];
@@ -447,7 +558,8 @@ function duenoInicial(x, y) {
 }
 const duenoDe = (x, y) => (dentro(x, y) ? estado.duenos[y * MAPA_ANCHO + x] : null);
 const esMia = (x, y) => duenoDe(x, y) === "roma";
-const zonasDe = (id) => estado.duenos.filter((d) => d === id).length;
+// Cuántas zonas tiene un pueblo (las medianas y grandes cuentan como una sola, aunque tengan varios hexágonos)
+const zonasDe = (id) => { let t = 0, hay = false; estado.duenos.forEach((d, i) => { if (d === id) { t += pesoCasilla(i); hay = true; } }); return hay ? Math.max(1, Math.round(t)) : 0; };
 
 // Los 6 vecinos de un hexágono: derecha, abajo a la derecha, abajo a la izquierda, izquierda, arriba a la izquierda, arriba a la derecha
 const DIRS_IMPAR = [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]];
@@ -568,13 +680,18 @@ function pedirPazBlanca(id) {
 // Zonas de "de" más cerca del territorio de "hacia" (para repartir tierras en un tratado).
 // sirve(x, y) dice si esa zona se puede entregar. Si no hay frontera (por ejemplo, del otro lado del mar),
 // se eligen las más cercanas a la capital del que las recibe.
+// n se cuenta en zonas: en las zonas medianas y grandes entran varios hexágonos por zona.
+// Devuelve la lista de casillas (índices).
 function zonasCercanas(de, hacia, n, sirve) {
   const W = MAPA_ANCHO;
   const elegidas = [];
+  let suma = 0;
+  const falta = () => suma < n - 1e-9;
+  const elegir = (j) => { elegidas.push(j); suma += pesoCasilla(j); };
   let frente = [];
   estado.duenos.forEach((d, i) => { if (d === hacia) frente.push(i); });
   const vistos = new Set(frente);
-  while (frente.length && elegidas.length < n) {
+  while (frente.length && falta()) {
     const sig = [];
     for (const i of frente) for (const c of vecinas(i % W, Math.floor(i / W))) {
       const j = c.y * W + c.x;
@@ -582,17 +699,18 @@ function zonasCercanas(de, hacia, n, sirve) {
       vistos.add(j);
       sig.push(j);
     }
-    for (const j of sig) if (elegidas.length < n && sirve(j % W, Math.floor(j / W))) elegidas.push(j);
+    for (const j of sig) if (falta() && sirve(j % W, Math.floor(j / W))) elegir(j);
     frente = sig;
   }
-  if (elegidas.length < n) {
+  if (falta()) {
     const centro = hacia === "roma" ? MAPA.roma : ENEMIGOS[hacia];
+    const ya = new Set(elegidas);
     const resto = [];
     estado.duenos.forEach((d, i) => {
-      if (d === de && !elegidas.includes(i) && sirve(i % W, Math.floor(i / W))) resto.push(i);
+      if (d === de && !ya.has(i) && sirve(i % W, Math.floor(i / W))) resto.push(i);
     });
     resto.sort((a, b) => distancia(a % W, Math.floor(a / W), centro.x, centro.y) - distancia(b % W, Math.floor(b / W), centro.x, centro.y));
-    elegidas.push(...resto.slice(0, n - elegidas.length));
+    for (const j of resto) { if (!falta()) break; elegir(j); }
   }
   return elegidas;
 }
@@ -621,7 +739,8 @@ function zonasEnJuego(id) {
 }
 // ⚖️ que cuesta quedarte con esas zonas
 function costoTerritorio(id, zonas = zonasExigibles(id)) {
-  const poder = zonas.reduce((t, i) => t + costoZona(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)).poder, 0);
+  // (cada hexágono de una zona grande paga solo su pedacito)
+  const poder = zonas.reduce((t, i) => t + costoZona(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)).poder * pesoCasilla(i), 0);
   return { poder: Math.max(1, Math.round(poder * PAZ.poderZona)) };
 }
 // Recursos que te llevás en una guerra defensiva ganada
@@ -644,7 +763,7 @@ function puedeExigir(id, que) {
     const zonas = zonasExigibles(id);
     if (!zonas.length) return { ok: false, motivo: "No les quedan zonas para darte (sin contar sus ciudades)." };
     const c = costoTerritorio(id, zonas);
-    if (!alcanza(c)) return { ok: false, motivo: `Te falta ⚖️ poder político: quedarte con esas ${zonas.length} zonas cuesta ${c.poder} y tenés ${Math.floor(estado.rec.poder)}.` };
+    if (!alcanza(c)) return { ok: false, motivo: `Te falta ⚖️ poder político: quedarte con esas ${contarZonas(zonas)} zonas cuesta ${c.poder} y tenés ${Math.floor(estado.rec.poder)}.` };
   }
   return { ok: true };
 }
@@ -688,8 +807,8 @@ function exigir(id, que) {
       estado.duenos[i] = "roma";
       revelar(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO), 1);
     }
-    estado.enemigos[id].fuerza = Math.max(1, estado.enemigos[id].fuerza * (1 - MAPA.perdidaZona * zonas.length));
-    partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""}`);
+    estado.enemigos[id].fuerza = Math.max(1, estado.enemigos[id].fuerza * (1 - MAPA.perdidaZona * contarZonas(zonas)));
+    partes.push(`${contarZonas(zonas)} zona${contarZonas(zonas) > 1 ? "s" : ""}`);
   }
   // Ganaste: las zonas que tus ejércitos tenían ocupadas también pasan a ser tuyas
   const ocupadas = anexarOcupadas(id);
@@ -753,7 +872,7 @@ function teImponen(id) {
   if (que !== "recursos") {
     const zonas = zonasQueTeQuitan(id);
     for (const i of zonas) estado.duenos[i] = id;
-    if (zonas.length) partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""} de tu territorio`);
+    if (zonas.length) partes.push(`${contarZonas(zonas)} zona${contarZonas(zonas) > 1 ? "s" : ""} de tu territorio`);
   }
   cerrarGuerra(id);
   anotar(`📜 ¡Perdiste la guerra contra ${pueblo(id)}! Te obligan a firmar la paz y se llevan ${partes.join(" y ") || "lo poco que tenías"}. Hay tregua por ${PAZ.tregua} años.${cambiarApoyo(APOYO.sucesos.derrota)}${cambiarFama(FAMA.sucesos.zonaPerdida)}`, "mal");
@@ -1155,13 +1274,20 @@ function puedeOcupar(x, y) {
   return { ok: true };
 }
 
+// Pasa a Roma la zona de tierra de nadie de (x, y): si es mediana o grande, todo su bloque. Devuelve cuántos hexágonos.
+function tomarTierraDeNadie(x, y) {
+  const bloque = bloqueDe(x, y, (cx, cy) => esTierra(cx, cy) && !duenoDe(cx, cy) && !esRutaComercial(cx, cy));
+  for (const c of bloque) estado.duenos[c.y * MAPA_ANCHO + c.x] = "roma";
+  revelar(x, y, radioZona(x, y) + 1);
+  return bloque.length;
+}
+
 function ocupar(x, y) {
   if (!puedeOcupar(x, y).ok) return false;
   if (porMar(x, y)) estado.barcosUsados = (estado.barcosUsados || 0) + 1;
   pagar(costoOcupar());
-  estado.duenos[y * MAPA_ANCHO + x] = "roma";
-  revelar(x, y, 1);
-  anotar(`🚩 Ocupaste una zona de ${MAPA.terrenos[terreno(x, y)].nombre.toLowerCase()} que no era de nadie. Ahora es territorio romano.`, "bien");
+  const n = tomarTierraDeNadie(x, y);
+  anotar(`🚩 Ocupaste una zona ${n > 1 ? `${tamanoZona(x, y).nombre} (${n} hexágonos) ` : ""}de ${MAPA.terrenos[terreno(x, y)].nombre.toLowerCase()} que no era de nadie. Ahora es territorio romano.`, "bien");
   return true;
 }
 
@@ -1170,12 +1296,12 @@ function ocupar(x, y) {
 function ocuparVarias(casillas) {
   let ocupadas = 0, fallan = 0, motivo = "";
   for (const { x, y } of casillas) {
+    if (esMia(x, y)) continue;   // ya entró en el bloque de una zona grande ocupada recién
     const p = puedeOcupar(x, y);
     if (!p.ok) { fallan++; motivo = motivo || p.motivo; continue; }
     if (porMar(x, y)) estado.barcosUsados = (estado.barcosUsados || 0) + 1;
     pagar(costoOcupar());
-    estado.duenos[y * MAPA_ANCHO + x] = "roma";
-    revelar(x, y, 1);
+    tomarTierraDeNadie(x, y);
     ocupadas++;
   }
   if (ocupadas === 1) anotar("🚩 Ocupaste una zona que no era de nadie. Ahora es territorio romano.", "bien");
@@ -2143,13 +2269,11 @@ function pelearZona(x, y, grupo, poder, bajas) {
     // Otra ciudad del pueblo: te quedás con ella y con las zonas suyas que la rodean
     muertos = aplicarBajas(grupo, r.perdidaGanador);
     estado.duenos[y * MAPA_ANCHO + x] = "roma";
-    let alrededor = 0;
-    for (const c of vecinas(x, y)) {
-      if (duenoDe(c.x, c.y) !== id || esCapital(c.x, c.y) || ciudadPuebloEn(c.x, c.y)) continue;
-      estado.duenos[c.y * MAPA_ANCHO + c.x] = "roma";
-      alrededor++;
-    }
-    revelar(x, y, 2);
+    // (las zonas de alrededor: los 6 vecinos, o todo el bloque si es una zona mediana o grande)
+    const cerca = bloqueDe(x, y, (cx, cy) => duenoDe(cx, cy) === id && !esCapital(cx, cy) && !ciudadPuebloEn(cx, cy), 1).slice(1);
+    for (const c of cerca) estado.duenos[c.y * MAPA_ANCHO + c.x] = "roma";
+    const alrededor = contarZonas(cerca.map((c) => c.y * MAPA_ANCHO + c.x));
+    revelar(x, y, radioZona(x, y) + 2);
     e.fuerza = Math.max(1, e.fuerza * (1 - CIUDADES_PUEBLO.perdida));
     const botin = {};
     for (const rec in datos.botin) botin[rec] = Math.round(datos.botin[rec] * CIUDADES_PUEBLO.botin);
@@ -2161,16 +2285,18 @@ function pelearZona(x, y, grupo, poder, bajas) {
     if (esPuertaRuta(x, y)) texto += ` 🐫 ¡Ahora controlás el comienzo de la ${RUTAS_COMERCIALES.nombre}! Las caravanas te dejan +${RUTAS_COMERCIALES.oro} 💰 por año.`;
     anotar(texto + cambiarRelacion(id, RELACIONES.sucesos.zona) + cambiarApoyo(APOYO.sucesos.ciudad) + cambiarFama(FAMA.sucesos.ciudad), "bien");
   } else if (r.ganaA) {
-    // Zona común: queda ocupada (rayada) hasta que termine la guerra
+    // Zona común: queda ocupada (rayada) hasta que termine la guerra.
+    // Si es una zona mediana o grande, se ocupa todo el bloque de hexágonos de ese pueblo (sin sus ciudades).
     muertos = aplicarBajas(grupo, r.perdidaGanador);
-    ocuparZona(x, y);
-    revelar(x, y, 1);
+    const bloque = bloqueDe(x, y, (cx, cy) => duenoDe(cx, cy) === id && !esCapital(cx, cy) && !ciudadPuebloEn(cx, cy));
+    for (const c of bloque) ocuparZona(c.x, c.y);
+    revelar(x, y, radioZona(x, y) + 1);
     sumarMarcador(id, MARCADOR_GUERRA.zona);
     e.fuerza = Math.max(1, e.fuerza * (1 - MAPA.perdidaZona));
     const botin = {};
     for (const rec in datos.botin) botin[rec] = Math.round(datos.botin[rec] * MAPA.botinZona);
     for (const rec in botin) estado.rec[rec] += botin[rec];
-    anotar(`🚩 ¡Ganaste ${lugar}! Tus soldados la ocupan hasta que termine la guerra: si la ganás, pasa a ser de Roma. Botín: ${textoRecursos(botin)}.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.zona)}${cambiarFama(FAMA.sucesos.zona)}`, "bien");
+    anotar(`🚩 ¡Ganaste ${lugar}${bloque.length > 1 ? ` (una zona ${tamanoZona(x, y).nombre} de ${bloque.length} hexágonos)` : ""}! Tus soldados la ocupan hasta que termine la guerra: si la ganás, pasa a ser de Roma. Botín: ${textoRecursos(botin)}.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.zona)}${cambiarFama(FAMA.sucesos.zona)}`, "bien");
   } else {
     muertos = aplicarBajas(grupo, bajas);
     sumarMarcador(id, MARCADOR_GUERRA.derrota);
@@ -2186,16 +2312,23 @@ function pelearZona(x, y, grupo, poder, bajas) {
 // Al entrar en una zona de un pueblo en guerra, pelean: si ganan, la zona queda ocupada (rayada) hasta que termine la guerra.
 
 // ¿Esta zona la tienen ocupada tus ejércitos? (sigue siendo del pueblo, pero en guerra la controla Roma)
+// (con las zonas grandes puede haber miles de casillas ocupadas: se buscan en un Set, que es mucho más rápido)
+let ocupadasCache = { lista: null, n: -1, set: new Set() };
+function setOcupadas() {
+  const c = ocupadasCache;
+  if (c.lista !== estado.ocupadas || c.n !== estado.ocupadas.length) ocupadasCache = { lista: estado.ocupadas, n: estado.ocupadas.length, set: new Set(estado.ocupadas) };
+  return ocupadasCache.set;
+}
 function ocupada(x, y) {
   const d = duenoDe(x, y);
-  return !!d && d !== "roma" && !!estado.enemigos[d].guerra && estado.ocupadas.includes(y * MAPA_ANCHO + x);
+  return !!d && d !== "roma" && !!estado.enemigos[d].guerra && setOcupadas().has(y * MAPA_ANCHO + x);
 }
 function ocuparZona(x, y) {
   const i = y * MAPA_ANCHO + x;
-  if (!estado.ocupadas.includes(i)) estado.ocupadas.push(i);
+  if (!setOcupadas().has(i)) estado.ocupadas.push(i);
 }
 // Zonas que tenés ocupadas de un pueblo
-const ocupadasDe = (id) => estado.ocupadas.filter((i) => estado.duenos[i] === id && estado.enemigos[id].guerra).length;
+const ocupadasDe = (id) => contarZonas(estado.ocupadas.filter((i) => estado.duenos[i] === id && estado.enemigos[id].guerra));
 
 // Ganaste la guerra: las zonas ocupadas de ese pueblo pasan a ser de Roma. Devuelve cuántas eran.
 function anexarOcupadas(id) {
@@ -2355,7 +2488,8 @@ function caminoEjercito(ej, hx, hy) {
         const j = c.y * MAPA_ANCHO + c.x;
         const pelea = zonaParaPelear(c.x, c.y);
         if (!pelea && !puedePisar(c.x, c.y)) continue;
-        const d = dd + (pelea ? 3 : 1);
+        // cada hexágono cuesta 1/ancho de paso (las zonas grandes se cruzan más rápido), contado en fracciones de PASO_ZONA
+        const d = dd + (PASO_ZONA / ANCHO_ZONA[j]) * (pelea ? 3 : 1);
         if (d < dist[j]) { dist[j] = d; previo[j] = i; (baldes[d] = baldes[d] || []).push(j); }
       }
     }
@@ -2399,15 +2533,17 @@ function frenarEjercito(num) {
 // El ejército avanza hacia su destino lo que pueda este año
 function moverEjercito(ej) {
   const nombre = nombreEjercito(ej);
+  // El camino se calcula una vez y se sigue (solo cambia cuando hay una pelea, y ahí el ejército se frena)
+  let camino = null, k = 0;
   while (ej.destino && ej.pasos > 0 && !estado.terminado) {
     if (ej.x === ej.destino.x && ej.y === ej.destino.y) break;
-    const camino = caminoEjercito(ej, ej.destino.x, ej.destino.y);
+    if (!camino || k >= camino.length) { camino = caminoEjercito(ej, ej.destino.x, ej.destino.y); k = 0; }
     if (!camino || !camino.length) {
       anotar(`${EJERCITOS_ROMA.icono} El ${nombre} no encuentra camino hasta su destino y se queda donde está.`);
       ej.destino = null;
       break;
     }
-    const { x, y } = camino[0];
+    const { x, y } = camino[k++];
     // Un ejército enemigo en esa zona: pelean en el campo
     const rival = ejercitosEn(x, y).find((id) => estado.enemigos[id].guerra);
     if (rival) {
@@ -2432,8 +2568,9 @@ function moverEjercito(ej) {
       break;
     }
     ej.x = x; ej.y = y;
-    ej.pasos--;
-    revelar(x, y, 1);
+    // en una zona grande cada hexágono es un pedacito de paso
+    ej.pasos = redondearPasos(ej.pasos - 1 / anchoZona(x, y));
+    revelar(x, y, radioZona(x, y) + 1);
   }
   if (ej.destino && ej.x === ej.destino.x && ej.y === ej.destino.y) {
     anotar(`${EJERCITOS_ROMA.icono} El ${nombre} llegó a destino: ${nombreZona(ej.x, ej.y)}.`, "bien");
@@ -2573,8 +2710,8 @@ function prepararMarcha(id) {
   const d = ENEMIGOS[id];
   m.camino = caminoEntre(d.x, d.y, casillaObjetivo(m));
   m.sale = Math.min(estado.turno, m.llega - 1);
-  // Si el camino es largo, tardan más (avanzan EJERCITOS_RIVALES.velocidad zonas por año)
-  m.llega = Math.max(m.llega, m.sale + Math.ceil((m.camino.length - 1) / EJERCITOS_RIVALES.velocidad));
+  // Si el camino es largo, tardan más (avanzan EJERCITOS_RIVALES.velocidad zonas por año; las grandes se cruzan rápido)
+  m.llega = Math.max(m.llega, m.sale + Math.ceil(largoViaje(m.camino) / EJERCITOS_RIVALES.velocidad - 1e-9));
   return m;
 }
 
@@ -2584,7 +2721,11 @@ function posMarcha(id) {
   if (!m) return null;
   const total = Math.max(1, m.llega - m.sale);
   const hecho = Math.min(1, Math.max(0, (estado.turno - m.sale) / total));
-  const i = m.camino[Math.round((m.camino.length - 1) * hecho)];
+  // Se avanza por el camino hasta cubrir esa parte del viaje (contado en zonas, no en hexágonos)
+  const meta = largoViaje(m.camino) * hecho;
+  let k = 0, t = 0;
+  while (k < m.camino.length - 1 && t + 1 / ANCHO_ZONA[m.camino[k + 1]] / 2 <= meta) { t += 1 / ANCHO_ZONA[m.camino[k + 1]]; k++; }
+  const i = m.camino[k];
   return { x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) };
 }
 

@@ -911,6 +911,18 @@ const EVENTOS_CIUDAD = [
   { texto: "Una fiebre recorre la ciudad: -2 habitantes.", habitantes: -2 },
 ];
 
+// Tamaño de las zonas: cerca de Roma cada hexágono es una zona; lejos, una zona junta varios hexágonos.
+// Así los viajes a tierras lejanas (Persia, la India, China) tardan menos y se conquistan de a bloques.
+//   hasta:  hasta qué distancia de Roma (en hexágonos) llega ese tamaño (el último no tiene límite)
+//   ancho:  cuántos hexágonos de ancho mide la zona (tiene que ser impar: 1, 3, 5, 7...).
+//           Un ejército o un explorador cruza "ancho" hexágonos por cada paso, al ganar una batalla
+//           ocupás un bloque de ese ancho, y los exploradores ven "ancho" veces más lejos.
+const TAMANO_ZONAS = [
+  { nombre: "chica",   hasta: 40,  ancho: 1 },
+  { nombre: "mediana", hasta: 100, ancho: 3 },
+  { nombre: "grande",              ancho: 7 },
+];
+
 // Mapa del mundo antiguo. Las casillas están en data/mapa-mundo.js (salen de la imagen del mapa):
 //   MAPA_TERRENO (el terreno) y MAPA_DUENOS (de quién es cada casilla al empezar).
 const MAPA = {
