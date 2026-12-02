@@ -130,7 +130,7 @@ function prepararMapa(partida) {
       for (let x = 0; x < MAPA_ANCHO; x++) {
         let id = duenoInicial(x, y);
         if (h && h.unir && h.unir[id]) id = h.unir[id];   // (en el Modo historia, pueblos que en esa época son parte de otro)
-        partida.duenos.push(id && id !== "roma" && !partida.enemigos[id].vivo ? "roma" : id);
+        partida.duenos.push(id);
       }
     }
     // Modo historia: zonas que en esa época son de otro pueblo (o de Roma)
@@ -141,6 +141,8 @@ function prepararMapa(partida) {
           if (dentro(x, y) && partida.duenos[i] === t.de) partida.duenos[i] = t.a;
         }
     }
+    // Las tierras de los pueblos ya conquistados son tuyas
+    partida.duenos = partida.duenos.map((id) => (id && id !== "roma" && !partida.enemigos[id].vivo ? "roma" : id));
     // Las ciudades fundadas en el mapa viejo se mudan a un lugar libre de tu territorio
     const puestas = [];
     // (las conquistadas se quedan donde está la capital de su pueblo)
