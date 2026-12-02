@@ -2337,6 +2337,7 @@ function disolverEjercito(num) {
 
 // Camino del ejército hasta (hx, hy): lista de zonas en orden, sin la zona donde está. null si no hay camino por tierra.
 // Pasa por las zonas que puede pisar y por las de pueblos en guerra (donde pelea). Prefiere no pelear si hay otro camino parecido.
+// También cruza zonas sin explorar: las va descubriendo a medida que avanza.
 function caminoEjercito(ej, hx, hy) {
   const N = MAPA_ANCHO * MAPA_ALTO;
   const ini = ej.y * MAPA_ANCHO + ej.x, fin = hy * MAPA_ANCHO + hx;
@@ -2345,14 +2346,13 @@ function caminoEjercito(ej, hx, hy) {
   const previo = new Int32Array(N).fill(-1);
   dist[ini] = 0;
   const baldes = [[ini]];   // baldes[d] = zonas a distancia d
-  for (let dd = 0; dd < baldes.length && dist[fin] === 1e9; dd++) {
+  // (se sigue hasta que no quede ningún camino más barato que el que ya llegó)
+  for (let dd = 0; dd < baldes.length && dd < dist[fin]; dd++) {
     for (const i of baldes[dd] || []) {
       if (dist[i] !== dd) continue;
-      if (i === fin) break;
       const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
       for (const c of vecinas(x, y)) {
         const j = c.y * MAPA_ANCHO + c.x;
-        if (!vista(c.x, c.y)) continue;
         const pelea = zonaParaPelear(c.x, c.y);
         if (!pelea && !puedePisar(c.x, c.y)) continue;
         const d = dd + (pelea ? 3 : 1);
