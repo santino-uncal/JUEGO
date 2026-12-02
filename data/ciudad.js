@@ -582,6 +582,16 @@ const MARCADOR_GUERRA = {
 
 const EJERCITOS_RIVALES ={ velocidad: 4, bonusCasa: 0.2, bajasDerrota: 0.6, golpeDerrota: 0.25, destruido: 0.8 };
 
+// Ejércitos romanos en el mapa (ficha ⚔️): se arman con tus soldados en la pestaña ⚔️ Ejército y se mueven tocando el mapa.
+// Por tierra, las zonas enemigas solo se atacan con ejércitos. Una zona común que ganan queda "ocupada" (rayada en rojo)
+// hasta que termina la guerra: si la ganás, pasa a ser tuya; si firmás la paz blanca o perdés, vuelve a su dueño.
+// Las ciudades y capitales que toman pasan a ser tuyas enseguida, como siempre.
+// Los soldados que salen en un ejército no defienden Roma mientras están afuera.
+//   pasos:        cuántas zonas avanzan por año (una batalla les gasta lo que les quedaba ese año)
+//   pasosGeneral: zonas de más si va un ⭐ General o un 🌟 Gran general
+//   bajasDerrota: qué parte del ejército muere si pierde un ataque
+const EJERCITOS_ROMA = { icono: "⚔️", pasos: 3, pasosGeneral: 1, bajasDerrota: 0.5 };
+
 // Guerras entre los otros pueblos: cada año, cada pueblo puede invadir a un vecino con el que tiene frontera.
 // Nunca toman la capital del otro: solo le sacan zonas (así ningún pueblo desaparece, salvo que lo conquistes vos).
 //   prob:      chance por año de que un pueblo invada a un vecino (0.04 = 4%)

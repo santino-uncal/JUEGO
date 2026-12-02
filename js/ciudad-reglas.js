@@ -17,7 +17,7 @@ function partidaNueva() {
     rec: { ...INICIO.recursos },
     habitantes: INICIO.habitantes,
     lotes, techs: {}, ejercito, enemigos,
-    colonias: [],
+    colonias: [], ejercitosRoma: [], ocupadas: [],
     saqueos: 0, cansadas: {}, periodo: 0, apoyo: APOYO.inicio, fama: 0,
     log: [], terminado: false, resultado: null,
   };
@@ -82,6 +82,10 @@ function prepararMapa(partida) {
   partida.exploradores = partida.exploradores || [];
   partida.investigadores = partida.investigadores || [];
   partida.rutas = partida.rutas || [];
+  // Ejércitos en el mapa y zonas ocupadas (el viejo "destino del ejército" ya no existe)
+  partida.ejercitosRoma = partida.ejercitosRoma || [];
+  partida.ocupadas = partida.ocupadas || [];
+  delete partida.rumbo;
   // Los aliados te muestran su capital (también en partidas guardadas de antes)
   for (const id in ENEMIGOS) {
     const e = partida.enemigos[id];
@@ -506,7 +510,7 @@ function declararGuerra(id) {
   e.propuesta = null;
   // Ellos también van a venir a pelear
   if (!e.proximo || e.proximo < estado.turno + 3) e.proximo = estado.turno + e.cada;
-  anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
+  anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
   return true;
 }
 
@@ -526,6 +530,8 @@ function cerrarGuerra(id) {
   e.propuesta = null;
   e.marcador = 0;
   e.tregua = estado.turno + PAZ.tregua;
+  // Las zonas que tenías ocupadas vuelven a su dueño (si ganaste, antes se llamó a anexarOcupadas)
+  limpiarOcupadas();
   // Los pueblos que atacan solos vuelven a intentarlo recién después de la tregua
   e.proximo = ENEMIGOS[id].primerAtaque ? Math.max(e.proximo || 0, e.tregua + e.cada) : null;
 }
@@ -655,6 +661,7 @@ function quedarseConPueblo(id) {
   estado.duenos = estado.duenos.map((d) => (d === id ? "roma" : d));
   revelarTerritorio();
   sumarCiudadesDelPueblo(id);
+  limpiarOcupadas();
   return { zonas, mapas };
 }
 
@@ -684,6 +691,9 @@ function exigir(id, que) {
     estado.enemigos[id].fuerza = Math.max(1, estado.enemigos[id].fuerza * (1 - MAPA.perdidaZona * zonas.length));
     partes.push(`${zonas.length} zona${zonas.length > 1 ? "s" : ""}`);
   }
+  // Ganaste: las zonas que tus ejércitos tenían ocupadas también pasan a ser tuyas
+  const ocupadas = anexarOcupadas(id);
+  if (ocupadas) partes.push(`las ${ocupadas} zona${ocupadas > 1 ? "s" : ""} que tenías ocupadas`);
   cerrarGuerra(id);
   anotar(`📜 ¡Ganaste la guerra que te declararon ${pueblo(id)}! Firman la paz y te entregan ${partes.join(" y ")}. Hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   return true;
@@ -771,7 +781,7 @@ function negociacionesDelAnio() {
 
 const esVasallo = (id) => !!(estado.enemigos[id] && estado.enemigos[id].vivo && estado.enemigos[id].vasallo);
 // Fuerza de todo tu ejército (para ver si un pueblo te teme)
-const fuerzaRoma = () => poderAtaque(estado.ejercito);
+const fuerzaRoma = () => poderAtaque(todaLaTropa());
 
 function puedeVasallaje(id) {
   const e = estado.enemigos[id];
@@ -795,12 +805,15 @@ function hacerVasallo(id) {
   if (!puedeVasallaje(id).ok) return false;
   const e = estado.enemigos[id];
   pagar({ poder: VASALLAJE.costo });
+  // Si se someten en plena guerra, la ganaste: te quedás con las zonas que tenías ocupadas
+  const ocupadas = e.guerra ? anexarOcupadas(id) : 0;
   e.vasallo = estado.turno;
   e.alianza = null;
   e.guerra = false;
+  limpiarOcupadas();
   e.marcha = null;
   e.proximo = null;
-  anotar(`👑 ${mayuscula(pueblo(id))} ${verbo(id, "se someten", "se somete")} a Roma: ${ENEMIGOS[id].ciudad} es ahora un reino vasallo. Conserva su rey y sus tierras, te paga tributo y no te ataca más.${cambiarFama(VASALLAJE.fama)}`, "bien");
+  anotar(`👑 ${mayuscula(pueblo(id))} ${verbo(id, "se someten", "se somete")} a Roma: ${ENEMIGOS[id].ciudad} es ahora un reino vasallo. Conserva su rey y sus tierras, te paga tributo y no te ataca más.${ocupadas ? (ocupadas === 1 ? " La zona que tenías ocupada pasa a ser de Roma." : ` Las ${ocupadas} zonas que tenías ocupadas pasan a ser de Roma.`) : ""}${cambiarFama(VASALLAJE.fama)}`, "bien");
   return true;
 }
 
@@ -982,7 +995,7 @@ function ayudarAliado(id, modo) {
     if (!ec.guerra) { ec.marcador = 0; ec.ofensiva = true; ec.propuesta = null; }
     ec.guerra = true;
     if (!ec.proximo || ec.proximo < estado.turno + 3) ec.proximo = estado.turno + ec.cada;
-    anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Ya podés atacar sus zonas pegadas a tu territorio.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
+    anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
   }
   return true;
 }
@@ -1098,18 +1111,21 @@ function puedeAtacarZona(x, y) {
   const e = estado.enemigos[id];
   if (!vista(x, y)) return { ok: false, motivo: "Primero explorá esta zona." };
   if (!e.guerra) return { ok: false, motivo: `No estás en guerra con los ${ENEMIGOS[id].nombre.toLowerCase()}.` };
+  if (ocupada(x, y)) return { ok: false, motivo: "Ya la ocupan tus ejércitos." };
+  // Por tierra se ataca con los ejércitos del mapa; desde Roma solo se sale por mar
+  if (!porMar(x, y)) return { ok: false, motivo: "Por tierra se ataca con un ejército ⚔️: armalo en la pestaña ⚔️ Ejército y mandalo hasta acá desde el mapa." };
   if (!alcanzable(x, y)) {
-    let motivo = "Queda lejos: primero ganá las zonas que están en el medio.";
-    if (costera(x, y) && !tiene(MAPA.tecMar)) motivo = `Queda lejos de tu territorio. Investigá ⛵ ${TECNOLOGIAS[MAPA.tecMar].nombre} para llegar por mar, o ganá las zonas del medio si hay camino por tierra.`;
-    else if (costera(x, y)) motivo = `Para llegar por mar necesitás un ⚓ ${EDIFICIOS[BARCOS.edificio].nombre} terminado y barcos.`;
+    let motivo = "Queda lejos de tu territorio: mandá un ejército ⚔️ por tierra (se arma en la pestaña ⚔️ Ejército).";
+    if (costera(x, y) && !tiene(MAPA.tecMar)) motivo = `Queda lejos de tu territorio: mandá un ejército ⚔️ por tierra, o investigá ⛵ ${TECNOLOGIAS[MAPA.tecMar].nombre} para llegar por mar.`;
+    else if (costera(x, y)) motivo = `Mandá un ejército ⚔️ por tierra, o para llegar por mar necesitás un ⚓ ${EDIFICIOS[BARCOS.edificio].nombre} terminado y barcos.`;
     return { ok: false, motivo };
   }
   if (porMar(x, y) && barcosListos() === 0) {
     return { ok: false, motivo: barcos() === 0
-      ? `Solo se llega por mar: construí ${BARCOS.icono} ${BARCOS.plural.toLowerCase()} en la pestaña ⚔️ Ejército (cada uno lleva ${BARCOS.lleva} soldados).`
+      ? `Por mar hacen falta ${BARCOS.icono} ${BARCOS.plural.toLowerCase()} (pestaña ⚔️ Ejército; cada uno lleva ${BARCOS.lleva} soldados). Por tierra, mandá un ejército ⚔️.`
       : "Tus barcos ya navegaron este año. El año que viene vuelven a estar listos." };
   }
-  if (!alcanza(costoZona(x, y))) return { ok: false, motivo: `Te falta ⚖️ poder político: quedarte con esta zona cuesta ${costoZona(x, y).poder} y tenés ${Math.floor(estado.rec.poder)}.` };
+  if ((esCapital(x, y) || ciudadEnemigaEn(x, y)) && !alcanza(costoZona(x, y))) return { ok: false, motivo: `Te falta ⚖️ poder político: quedarte con esta ciudad cuesta ${costoZona(x, y).poder} y tenés ${Math.floor(estado.rec.poder)}.` };
   if (soldados() === 0) return { ok: false, motivo: "No tenés soldados. Entrenalos en la pestaña ⚔️ Ejército." };
   if (soldadosListos() === 0) return { ok: false, motivo: "Todos tus soldados ya pelearon este año y descansan. El año que viene vuelven a estar listos." };
   return { ok: true };
@@ -1267,6 +1283,7 @@ function cuenta(tipo, incluirObras = false) {
 function soldados() {
   let n = 0;
   for (const u in estado.ejercito) n += estado.ejercito[u];
+  for (const ej of estado.ejercitosRoma || []) n += totalEnvio(ej.tropas);
   return n;
 }
 
@@ -1276,6 +1293,14 @@ function soldadosListos() {
   let n = 0;
   for (const u in estado.ejercito) n += listos(u);
   return n;
+}
+// Cuántos soldados de un tipo tenés en total: en casa y en los ejércitos del mapa
+const tropa = (u) => (estado.ejercito[u] || 0) + (estado.ejercitosRoma || []).reduce((s, ej) => s + (ej.tropas[u] || 0), 0);
+// Todos tus soldados juntos { milicia: 3, ... } (los de casa y los de los ejércitos)
+function todaLaTropa() {
+  const t = {};
+  for (const u in UNIDADES) t[u] = tropa(u);
+  return t;
 }
 
 function capacidad() {
@@ -1851,7 +1876,7 @@ function puedeEntrenar(tipo, n = 1) {
   if (u.regalo) return { ok: false, motivo: `No se entrena: cada ${GRANDES_GENERALES.cada} años llega uno solo.` };
   if (anticuada(tipo)) return { ok: false, motivo: `Ya no se entrenan: con ${TECNOLOGIAS[u.vieja].icono} ${TECNOLOGIAS[u.vieja].nombre} quedaron anticuados. Los que ya tenés siguen peleando.` };
   if (u.requiere && !tiene(u.requiere)) return { ok: false, motivo: `Necesitás ${TECNOLOGIAS[u.requiere].nombre}.` };
-  if (u.maximo && (estado.ejercito[tipo] || 0) + n > u.maximo) return { ok: false, motivo: `Podés tener ${u.maximo === 1 ? "uno solo" : "hasta " + u.maximo}.` };
+  if (u.maximo && tropa(tipo) + n > u.maximo) return { ok: false, motivo: `Podés tener ${u.maximo === 1 ? "uno solo" : "hasta " + u.maximo}.` };
   if (u.mercenario) {
     const quedan = mercenariosDisponibles();
     if (quedan < n) return { ok: false, motivo: quedan ? `Este año solo quedan ${quedan} para contratar.` : "Este año ya no quedan mercenarios para contratar. El año que viene llegan más." };
@@ -1881,7 +1906,7 @@ function entrenar(tipo, n = 1) {
 
 // ---------- Mercenarios ----------
 
-const mercenarios = () => (UNIDADES.mercenarios && estado.ejercito.mercenarios) || 0;
+const mercenarios = () => (UNIDADES.mercenarios ? tropa("mercenarios") : 0);
 // Cuántos se pueden contratar todavía este año
 const mercenariosDisponibles = () => MERCENARIOS.porAnio - (estado.contratados && estado.contratados.turno === estado.turno ? estado.contratados.n : 0);
 
@@ -1890,7 +1915,17 @@ function pagarMercenarios() {
   if (estado.rec.oro >= 0 || !mercenarios()) return;
   const seVan = Math.min(mercenarios(), Math.ceil(-estado.rec.oro / MERCENARIOS.sueldo));
   estado.rec.oro = Math.max(0, estado.rec.oro + seVan * MERCENARIOS.sueldo);
-  estado.ejercito.mercenarios -= seVan;
+  // Se van primero los que están en casa y después los de los ejércitos
+  let faltan = seVan;
+  const enCasa = Math.min(faltan, estado.ejercito.mercenarios || 0);
+  estado.ejercito.mercenarios -= enCasa;
+  faltan -= enCasa;
+  for (const ej of estado.ejercitosRoma) {
+    const m = Math.min(faltan, ej.tropas.mercenarios || 0);
+    ej.tropas.mercenarios = (ej.tropas.mercenarios || 0) - m;
+    faltan -= m;
+  }
+  estado.ejercitosRoma = estado.ejercitosRoma.filter((ej) => totalEnvio(ej.tropas) > 0);
   if (estado.cansadas && estado.cansadas.mercenarios) estado.cansadas.mercenarios = Math.min(estado.cansadas.mercenarios, estado.ejercito.mercenarios);
   anotar(`🪙 ¡No alcanzó el oro para los sueldos! ${seVan === 1 ? "Un mercenario se va" : `${seVan} mercenarios se van`} sin cobrar.`, "mal");
 }
@@ -2040,13 +2075,6 @@ function llegaGranGeneral() {
 
 function atacarZona(x, y, envio, forzada = false) {
   if (!puedeAtacarZona(x, y).ok) return null;
-
-  const id = duenoDe(x, y);
-  const e = estado.enemigos[id];
-  const datos = ENEMIGOS[id];
-  const capital = esCapital(x, y) === id;
-  const otraCiudad = !capital && ciudadEnemigaEn(x, y);
-  const costo = costoZona(x, y);
   const grupo = {};
   let total = 0;
   for (const u in UNIDADES) {
@@ -2063,15 +2091,49 @@ function atacarZona(x, y, envio, forzada = false) {
   estado.barcosUsados = (estado.barcosUsados || 0) + naves;
 
   for (const u in grupo) estado.ejercito[u] -= grupo[u];
-  const r = choque(poderAtaque(grupo, x, y) * (forzada ? 1 - MARCHA_FORZADA.cansancio : 1), defensaZona(x, y, grupo.catapulta));
+  const poder = poderAtaque(grupo, x, y) * (forzada ? 1 - MARCHA_FORZADA.cansancio : 1);
   // Si es en la costa, van todos los barcos de guerra listos (después descansan hasta el año que viene)
   const deGuerra = costera(x, y) ? flotaLista() : 0;
   estado.flotaUsada = (estado.flotaUsada || 0) + deGuerra;
-  const enviados = total;
+  const r = pelearZona(x, y, grupo, poder, 0.75);
+  if (!r.gano) {
+    // Los barcos de guerra cuidan a las trirremes, pero algunos se hunden
+    const hundidos = Math.max(0, Math.min(naves, Math.ceil(naves * BARCOS.hundidos) - deGuerra * BARCOS_GUERRA.protege));
+    if (hundidos) { estado.barcos -= hundidos; estado.barcosUsados -= hundidos; }
+    const hundidasGuerra = Math.min(deGuerra, Math.floor(deGuerra * BARCOS_GUERRA.hundidos));
+    if (hundidasGuerra) { estado.flota -= hundidasGuerra; estado.flotaUsada -= hundidasGuerra; }
+    if (hundidos) estado.log[0].texto += ` Se hundieron ${hundidos} ${BARCOS.icono}.`;
+    if (hundidasGuerra) estado.log[0].texto += ` Se hundieron ${hundidasGuerra} ${BARCOS_GUERRA.icono}.`;
+  }
+  // Los que vuelven quedan cansados hasta el año siguiente; los que se quedaron en casa pueden seguir atacando.
+  // Con marcha forzada y victoria, no descansan: pueden seguir avanzando este mismo año.
+  const sigue = forzada && r.gano;
+  if (sigue) estado.log[0].texto += (` 🥾 ¡Marcha forzada! El general no deja descansar a la tropa: pueden seguir avanzando este año${marchasQuedan() ? ` (te queda${marchasQuedan() > 1 ? "n" : ""} ${marchasQuedan()} marcha${marchasQuedan() > 1 ? "s" : ""} forzada${marchasQuedan() > 1 ? "s" : ""})` : " (era la última marcha forzada del año)"}.`);
+  estado.cansadas = estado.cansadas || {};
+  for (const u in grupo) {
+    estado.ejercito[u] += grupo[u];
+    if (!sigue) estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
+  }
+  revisarFin();
+  return { gano: r.gano, enviados: total, muertos: r.muertos, naves, forzada };
+}
+
+// Batalla por una zona enemiga (desde Roma por mar o con un ejército del mapa).
+// grupo: los soldados que pelean (se les restan los muertos). poder: su fuerza de ataque. bajas: qué parte muere si pierden.
+// Si ganan, una ciudad o la capital pasa a ser de Roma (pagando ⚖️ poder político);
+// una zona común queda ocupada hasta que termine la guerra. Anota lo que pasó y devuelve { gano, muertos }.
+function pelearZona(x, y, grupo, poder, bajas) {
+  const id = duenoDe(x, y);
+  const e = estado.enemigos[id];
+  const datos = ENEMIGOS[id];
+  const capital = esCapital(x, y) === id;
+  const otraCiudad = !capital && ciudadEnemigaEn(x, y);
+  const enviados = totalEnvio(grupo);
+  const r = choque(poder, defensaZona(x, y, grupo.catapulta || 0));
   const lugar = capital ? datos.ciudad : otraCiudad ? otraCiudad.nombre : `una zona de los ${datos.nombre.toLowerCase()}`;
   let muertos;
 
-  if (r.ganaA) pagar(costo);
+  if (r.ganaA && (capital || otraCiudad)) pagar(costoZona(x, y));
   if (r.ganaA && capital) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
     const { zonas, mapas } = quedarseConPueblo(id);
@@ -2099,166 +2161,316 @@ function atacarZona(x, y, envio, forzada = false) {
     if (esPuertaRuta(x, y)) texto += ` 🐫 ¡Ahora controlás el comienzo de la ${RUTAS_COMERCIALES.nombre}! Las caravanas te dejan +${RUTAS_COMERCIALES.oro} 💰 por año.`;
     anotar(texto + cambiarRelacion(id, RELACIONES.sucesos.zona) + cambiarApoyo(APOYO.sucesos.ciudad) + cambiarFama(FAMA.sucesos.ciudad), "bien");
   } else if (r.ganaA) {
+    // Zona común: queda ocupada (rayada) hasta que termine la guerra
     muertos = aplicarBajas(grupo, r.perdidaGanador);
-    estado.duenos[y * MAPA_ANCHO + x] = "roma";
+    ocuparZona(x, y);
     revelar(x, y, 1);
     sumarMarcador(id, MARCADOR_GUERRA.zona);
     e.fuerza = Math.max(1, e.fuerza * (1 - MAPA.perdidaZona));
     const botin = {};
     for (const rec in datos.botin) botin[rec] = Math.round(datos.botin[rec] * MAPA.botinZona);
     for (const rec in botin) estado.rec[rec] += botin[rec];
-    anotar(`🚩 ¡Ganaste ${lugar}! Ahora es territorio romano. Botín: ${textoRecursos(botin)}.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.zona)}${cambiarFama(FAMA.sucesos.zona)}`, "bien");
+    anotar(`🚩 ¡Ganaste ${lugar}! Tus soldados la ocupan hasta que termine la guerra: si la ganás, pasa a ser de Roma. Botín: ${textoRecursos(botin)}.${cambiarRelacion(id, RELACIONES.sucesos.zona)}${cambiarApoyo(APOYO.sucesos.zona)}${cambiarFama(FAMA.sucesos.zona)}`, "bien");
   } else {
-    muertos = aplicarBajas(grupo, 0.75);
+    muertos = aplicarBajas(grupo, bajas);
     sumarMarcador(id, MARCADOR_GUERRA.derrota);
     e.fuerza = Math.max(1, e.fuerza * (1 - r.perdidaGanador * 0.8));
-    // Los barcos de guerra cuidan a las trirremes, pero algunos se hunden
-    const hundidos = Math.max(0, Math.min(naves, Math.ceil(naves * BARCOS.hundidos) - deGuerra * BARCOS_GUERRA.protege));
-    if (hundidos) { estado.barcos -= hundidos; estado.barcosUsados -= hundidos; }
-    const hundidasGuerra = Math.min(deGuerra, Math.floor(deGuerra * BARCOS_GUERRA.hundidos));
-    if (hundidasGuerra) { estado.flota -= hundidasGuerra; estado.flotaUsada -= hundidasGuerra; }
-    anotar(`💀 Derrota en ${lugar}. Volvieron ${enviados - muertos} de ${enviados} soldados.${hundidos ? ` Se hundieron ${hundidos} ${BARCOS.icono}.` : ""}${hundidasGuerra ? ` Se hundieron ${hundidasGuerra} ${BARCOS_GUERRA.icono}.` : ""}${cambiarApoyo(APOYO.sucesos.derrota)}${cambiarFama(FAMA.sucesos.derrota)}`, "mal");
+    anotar(`💀 Derrota en ${lugar}. Quedan ${enviados - muertos} de ${enviados} soldados.${cambiarApoyo(APOYO.sucesos.derrota)}${cambiarFama(FAMA.sucesos.derrota)}`, "mal");
   }
-  // Los que vuelven quedan cansados hasta el año siguiente; los que se quedaron en casa pueden seguir atacando.
-  // Con marcha forzada y victoria, no descansan: pueden seguir avanzando este mismo año.
-  const sigue = forzada && r.ganaA;
-  if (sigue) estado.log[0].texto += (` 🥾 ¡Marcha forzada! El general no deja descansar a la tropa: pueden seguir avanzando este año${marchasQuedan() ? ` (te queda${marchasQuedan() > 1 ? "n" : ""} ${marchasQuedan()} marcha${marchasQuedan() > 1 ? "s" : ""} forzada${marchasQuedan() > 1 ? "s" : ""})` : " (era la última marcha forzada del año)"}.`);
-  estado.cansadas = estado.cansadas || {};
-  for (const u in grupo) {
-    estado.ejercito[u] += grupo[u];
-    if (!sigue) estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
-  }
-  revisarFin();
-  return { gano: r.ganaA, enviados, muertos, naves, forzada };
+  return { gano: r.ganaA, muertos };
 }
 
-// ---------- Destino del ejército ----------
-// Marcás una zona del mapa y cada año las tropas avanzan solas hacia ella por el camino más corto:
-// ocupan la tierra de nadie y atacan las zonas de los pueblos en guerra que haya en el medio.
+// ---------- Ejércitos romanos en el mapa ----------
+// Se arman con soldados de Roma (pestaña ⚔️ Ejército) y aparecen en el mapa como una ficha ⚔️.
+// Tocás la ficha y elegís un destino: cada año avanzan EJERCITOS_ROMA.pasos zonas por el camino más corto.
+// Al entrar en una zona de un pueblo en guerra, pelean: si ganan, la zona queda ocupada (rayada) hasta que termine la guerra.
 
-const rumbo = () => estado.rumbo || null;
-
-// ¿Las tropas pueden pasar por esta zona (aunque sea declarando la guerra)?
-function transitable(x, y) {
-  return dentro(x, y) && esTierra(x, y) && vista(x, y) && !esRutaComercial(x, y);
-}
-// Zonas por las que hoy no se puede avanzar: pueblos en paz o vasallos
-function bloqueaRumbo(x, y) {
+// ¿Esta zona la tienen ocupada tus ejércitos? (sigue siendo del pueblo, pero en guerra la controla Roma)
+function ocupada(x, y) {
   const d = duenoDe(x, y);
-  return d && d !== "roma" && (!estado.enemigos[d].guerra || esVasallo(d));
+  return !!d && d !== "roma" && !!estado.enemigos[d].guerra && estado.ocupadas.includes(y * MAPA_ANCHO + x);
+}
+function ocuparZona(x, y) {
+  const i = y * MAPA_ANCHO + x;
+  if (!estado.ocupadas.includes(i)) estado.ocupadas.push(i);
+}
+// Zonas que tenés ocupadas de un pueblo
+const ocupadasDe = (id) => estado.ocupadas.filter((i) => estado.duenos[i] === id && estado.enemigos[id].guerra).length;
+
+// Ganaste la guerra: las zonas ocupadas de ese pueblo pasan a ser de Roma. Devuelve cuántas eran.
+function anexarOcupadas(id) {
+  let n = 0;
+  for (const i of estado.ocupadas) {
+    if (estado.duenos[i] !== id) continue;
+    estado.duenos[i] = "roma";
+    revelar(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO), 1);
+    n++;
+  }
+  limpiarOcupadas();
+  return n;
 }
 
-// Camino desde tu territorio hasta el destino: lista de zonas en orden (la primera está pegada a lo tuyo).
-// Las zonas de pueblos en paz se evitan si hay otro camino. Devuelve null si no hay camino por tierra.
-function caminoRumbo() {
-  const r = rumbo();
-  if (!r) return null;
-  const N = MAPA_ANCHO * MAPA_ALTO;
-  // Se busca hacia atrás, desde el destino (cada zona en paz "cuesta" como 20 zonas)
-  const dist = new Int32Array(N).fill(1e9);
-  const sig = new Int32Array(N).fill(-1);   // a qué zona se va desde esta para acercarse al destino
-  const ini = r.y * MAPA_ANCHO + r.x;
-  dist[ini] = 0;
-  const baldes = [[ini]];   // baldes[d] = zonas a distancia d (los costos son números enteros chicos)
-  let mejor = -1;
-  for (let dd = 0; dd < baldes.length && mejor < 0; dd++) {
-    for (const i of baldes[dd] || []) {
-      if (dist[i] !== dd) continue;   // ya se llegó por un camino más corto
-      const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
-      if (pegadaAMi(x, y)) { mejor = i; break; }
-      for (const c of vecinas(x, y)) {
-        const j = c.y * MAPA_ANCHO + c.x;
-        if (!transitable(c.x, c.y) || esMia(c.x, c.y)) continue;
-        const d = dd + (bloqueaRumbo(c.x, c.y) ? 20 : 1);
-        if (d < dist[j]) { dist[j] = d; sig[j] = i; (baldes[d] = baldes[d] || []).push(j); }
-      }
-    }
+// Se borran las ocupaciones que ya no valen (la guerra terminó o la zona ya es de Roma).
+// Los ejércitos que quedaron en tierra de un pueblo en paz vuelven a la zona tuya más cercana.
+function limpiarOcupadas() {
+  estado.ocupadas = estado.ocupadas.filter((i) => ocupada(i % MAPA_ANCHO, Math.floor(i / MAPA_ANCHO)));
+  for (const ej of estado.ejercitosRoma) {
+    if (puedePisar(ej.x, ej.y)) continue;
+    const lugar = zonaMiaCercana(ej.x, ej.y);
+    ej.x = lugar.x; ej.y = lugar.y;
+    ej.destino = null;
   }
-  if (mejor < 0) {
-    // Sin camino por tierra: si se llega por mar, se va directo
-    return alcanzable(r.x, r.y) ? [{ x: r.x, y: r.y }] : null;
-  }
-  const lista = [];
-  for (let i = mejor; i >= 0; i = sig[i]) lista.push({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) });
-  return lista;
 }
 
-function puedeMarcarRumbo(x, y) {
-  if (!vista(x, y)) return { ok: false, motivo: "Primero explorá esta zona." };
-  if (!esTierra(x, y)) return { ok: false, motivo: "Es mar." };
-  if (esMia(x, y)) return { ok: false, motivo: "Ya es tuya." };
-  if (esRutaComercial(x, y)) return { ok: false, motivo: "Por la Ruta de la Seda no pasan ejércitos." };
+function zonaMiaCercana(x, y) {
+  let mejor = { x: MAPA.roma.x, y: MAPA.roma.y }, dist = Infinity;
+  estado.duenos.forEach((d, i) => {
+    if (d !== "roma") return;
+    const cx = i % MAPA_ANCHO, cy = Math.floor(i / MAPA_ANCHO);
+    const dd = distancia(x, y, cx, cy);
+    if (dd < dist) { dist = dd; mejor = { x: cx, y: cy }; }
+  });
+  return mejor;
+}
+
+// ¿Un ejército puede estar en esta zona sin pelear? Tu territorio, tierra de nadie, tierra de aliados y zonas ocupadas.
+function puedePisar(x, y) {
+  if (!esTierra(x, y) || esRutaComercial(x, y)) return false;
+  const d = duenoDe(x, y);
+  if (!d || d === "roma") return true;
+  if (esAliado(d)) return true;   // los aliados te dejan pasar
+  return ocupada(x, y);
+}
+// ¿Es una zona de un pueblo en guerra con vos, donde hay que pelear para entrar?
+function zonaParaPelear(x, y) {
+  const d = duenoDe(x, y);
+  if (!d || d === "roma" || !esTierra(x, y)) return false;
+  const e = estado.enemigos[d];
+  return !!e.guerra && !esVasallo(d) && !esAliado(d) && !ocupada(x, y);
+}
+
+// Nombre de un ejército: Ejército I, Ejército II...
+function numeroRomano(n) {
+  let s = "";
+  for (const [v, l] of [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]]) while (n >= v) { s += l; n -= v; }
+  return s;
+}
+const nombreEjercito = (ej) => `Ejército ${numeroRomano(ej.num)}`;
+const ejercitoNum = (num) => estado.ejercitosRoma.find((ej) => ej.num === +num) || null;
+// Tus ejércitos que están en una zona
+const misEjercitosEn = (x, y) => estado.ejercitosRoma.filter((ej) => ej.x === x && ej.y === y);
+// Zonas por año: con un general al frente, alguna más
+const pasosPorAnio = (tropas) => EJERCITOS_ROMA.pasos + (conGeneral(tropas) ? EJERCITOS_ROMA.pasosGeneral : 0);
+// Ataque de un ejército en el mapa (sin los barcos de guerra: esos solo van cuando salís por mar)
+const ataqueEjercito = (tropas, x, y) => poderAtaque(tropas, x, y) - ataqueNaval(x, y);
+// Roma o una ciudad tuya: ahí se arman los ejércitos y se les suman soldados
+const enCiudadMia = (x, y) => lugarEn(x, y) === "roma" || !!coloniaEn(x, y);
+
+function puedeFormarEjercito(envio) {
+  if (estado.terminado) return { ok: false, motivo: "La partida terminó." };
+  if (!totalEnvio(envio)) return { ok: false, motivo: "Elegí al menos un soldado." };
+  for (const u in envio) {
+    if ((envio[u] || 0) > listos(u)) return { ok: false, motivo: `No tenés tantos ${UNIDADES[u].nombre.toLowerCase()} listos en casa.` };
+  }
   return { ok: true };
 }
 
-function marcarRumbo(x, y) {
-  if (!puedeMarcarRumbo(x, y).ok) return false;
-  estado.rumbo = { x, y };
-  anotar(`🎯 Le marcás un destino al ejército: ${nombreZona(x, y)}. Cada año van a avanzar solos hacia allá.`);
-  avanzarRumbo();
+// Arma un ejército nuevo con soldados que están en casa. Aparece en Roma.
+function formarEjercito(envio) {
+  if (!puedeFormarEjercito(envio).ok) return null;
+  const tropas = {};
+  for (const u in UNIDADES) {
+    const n = Math.max(0, Math.floor(envio[u] || 0));
+    if (!n) continue;
+    tropas[u] = n;
+    estado.ejercito[u] -= n;
+  }
+  let num = 1;
+  while (estado.ejercitosRoma.some((ej) => ej.num === num)) num++;
+  const ej = { num, x: MAPA.roma.x, y: MAPA.roma.y, tropas, destino: null, pasos: pasosPorAnio(tropas) };
+  estado.ejercitosRoma.push(ej);
+  anotar(`${EJERCITOS_ROMA.icono} Formás el ${nombreEjercito(ej)} con ${totalEnvio(tropas)} soldados. Ya aparece en el 🗺️ Mapa, en Roma: tocalo y elegí a dónde va.`);
+  return ej;
+}
+
+function puedeReforzar(ej) {
+  if (!ej) return { ok: false, motivo: "Ese ejército ya no está." };
+  if (!enCiudadMia(ej.x, ej.y)) return { ok: false, motivo: "Solo se le suman soldados cuando está en Roma o en una ciudad tuya." };
+  if (!soldadosListos()) return { ok: false, motivo: "No tenés soldados listos en casa." };
+  return { ok: true };
+}
+
+// Suma soldados de casa a un ejército que está en una ciudad tuya
+function reforzarEjercito(num, envio) {
+  const ej = ejercitoNum(num);
+  if (!puedeReforzar(ej).ok || !puedeFormarEjercito(envio).ok) return false;
+  for (const u in UNIDADES) {
+    const n = Math.max(0, Math.floor(envio[u] || 0));
+    if (!n) continue;
+    ej.tropas[u] = (ej.tropas[u] || 0) + n;
+    estado.ejercito[u] -= n;
+  }
+  anotar(`${EJERCITOS_ROMA.icono} Sumás ${totalEnvio(envio)} soldados al ${nombreEjercito(ej)}.`);
   return true;
 }
 
-function cancelarRumbo() {
-  estado.rumbo = null;
+function puedeDisolver(ej) {
+  if (!ej) return { ok: false, motivo: "Ese ejército ya no está." };
+  if (!esMia(ej.x, ej.y)) return { ok: false, motivo: "Para volver a casa tiene que estar en tu territorio." };
+  return { ok: true };
 }
 
-// Nombre de una zona para los avisos del destino ("Alba Longa", "una zona de los galos", ...)
+// Los soldados del ejército vuelven a casa (y vuelven a defender Roma)
+function disolverEjercito(num) {
+  const ej = ejercitoNum(num);
+  if (!puedeDisolver(ej).ok) return false;
+  estado.cansadas = estado.cansadas || {};
+  for (const u in ej.tropas) {
+    estado.ejercito[u] = (estado.ejercito[u] || 0) + ej.tropas[u];
+    // si pelearon este año, descansan hasta el que viene
+    if (ej.peleo === estado.turno) estado.cansadas[u] = (estado.cansadas[u] || 0) + ej.tropas[u];
+  }
+  estado.ejercitosRoma = estado.ejercitosRoma.filter((o) => o !== ej);
+  anotar(`🏠 El ${nombreEjercito(ej)} vuelve a casa: sus ${totalEnvio(ej.tropas)} soldados otra vez defienden Roma.`);
+  return true;
+}
+
+// Camino del ejército hasta (hx, hy): lista de zonas en orden, sin la zona donde está. null si no hay camino por tierra.
+// Pasa por las zonas que puede pisar y por las de pueblos en guerra (donde pelea). Prefiere no pelear si hay otro camino parecido.
+function caminoEjercito(ej, hx, hy) {
+  const N = MAPA_ANCHO * MAPA_ALTO;
+  const ini = ej.y * MAPA_ANCHO + ej.x, fin = hy * MAPA_ANCHO + hx;
+  if (ini === fin) return [];
+  const dist = new Int32Array(N).fill(1e9);
+  const previo = new Int32Array(N).fill(-1);
+  dist[ini] = 0;
+  const baldes = [[ini]];   // baldes[d] = zonas a distancia d
+  for (let dd = 0; dd < baldes.length && dist[fin] === 1e9; dd++) {
+    for (const i of baldes[dd] || []) {
+      if (dist[i] !== dd) continue;
+      if (i === fin) break;
+      const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+      for (const c of vecinas(x, y)) {
+        const j = c.y * MAPA_ANCHO + c.x;
+        if (!vista(c.x, c.y)) continue;
+        const pelea = zonaParaPelear(c.x, c.y);
+        if (!pelea && !puedePisar(c.x, c.y)) continue;
+        const d = dd + (pelea ? 3 : 1);
+        if (d < dist[j]) { dist[j] = d; previo[j] = i; (baldes[d] = baldes[d] || []).push(j); }
+      }
+    }
+  }
+  if (dist[fin] === 1e9) return null;
+  const lista = [];
+  for (let i = fin; i !== ini; i = previo[i]) lista.push({ x: i % MAPA_ANCHO, y: Math.floor(i / MAPA_ANCHO) });
+  return lista.reverse();
+}
+
+function puedeMandar(ej, x, y) {
+  if (!ej) return { ok: false, motivo: "Ese ejército ya no está." };
+  if (estado.terminado) return { ok: false, motivo: "La partida terminó." };
+  if (!vista(x, y)) return { ok: false, motivo: "Primero explorá esta zona." };
+  if (!esTierra(x, y)) return { ok: false, motivo: "Es mar: los ejércitos van por tierra." };
+  if (esRutaComercial(x, y)) return { ok: false, motivo: "Por la Ruta de la Seda no pasan ejércitos." };
+  if (ej.x === x && ej.y === y) return { ok: false, motivo: "Ya está acá." };
+  const d = duenoDe(x, y);
+  if (!puedePisar(x, y) && !zonaParaPelear(x, y)) {
+    return { ok: false, motivo: esVasallo(d) ? `${mayuscula(pueblo(d))} ${verbo(d, "son", "es")} tu vasallo: no se puede invadir.`
+      : `Estás en paz con ${pueblo(d)}: para entrar, primero declarales la guerra.` };
+  }
+  if (!caminoEjercito(ej, x, y)) return { ok: false, motivo: "No hay camino por tierra hasta acá (los ejércitos no cruzan el mar ni las tierras de pueblos en paz)." };
+  return { ok: true };
+}
+
+// Le das un destino a un ejército: sale enseguida con los pasos que le quedan este año
+function mandarEjercito(num, x, y) {
+  const ej = ejercitoNum(num);
+  if (!puedeMandar(ej, x, y).ok) return false;
+  ej.destino = { x, y };
+  moverEjercito(ej);
+  return true;
+}
+
+function frenarEjercito(num) {
+  const ej = ejercitoNum(num);
+  if (ej) ej.destino = null;
+}
+
+// El ejército avanza hacia su destino lo que pueda este año
+function moverEjercito(ej) {
+  const nombre = nombreEjercito(ej);
+  while (ej.destino && ej.pasos > 0 && !estado.terminado) {
+    if (ej.x === ej.destino.x && ej.y === ej.destino.y) break;
+    const camino = caminoEjercito(ej, ej.destino.x, ej.destino.y);
+    if (!camino || !camino.length) {
+      anotar(`${EJERCITOS_ROMA.icono} El ${nombre} no encuentra camino hasta su destino y se queda donde está.`);
+      ej.destino = null;
+      break;
+    }
+    const { x, y } = camino[0];
+    // Un ejército enemigo en esa zona: pelean en el campo
+    const rival = ejercitosEn(x, y).find((id) => estado.enemigos[id].guerra);
+    if (rival) {
+      chocarConMarcha(rival, ej.tropas, ataqueContraMarcha(rival, ej.tropas), nombreZona(x, y));
+      estado.log[0].texto = `${nombre}: ${estado.log[0].texto}`;
+      ej.pasos = 0;
+      ej.peleo = estado.turno;
+      break;
+    }
+    if (zonaParaPelear(x, y)) {
+      const ciudad = esCapital(x, y) || ciudadEnemigaEn(x, y);
+      if (ciudad && !alcanza(costoZona(x, y))) {
+        anotar(`${EJERCITOS_ROMA.icono} El ${nombre} espera frente a ${nombreZona(x, y)}: para quedarte con la ciudad necesitás ${costoZona(x, y).poder} ⚖️ poder político y tenés ${Math.floor(estado.rec.poder)}.`);
+        ej.pasos = 0;
+        break;
+      }
+      const r = pelearZona(x, y, ej.tropas, ataqueEjercito(ej.tropas, x, y), EJERCITOS_ROMA.bajasDerrota);
+      estado.log[0].texto = `${nombre}: ${estado.log[0].texto}`;
+      ej.pasos = 0;
+      ej.peleo = estado.turno;
+      if (r.gano) { ej.x = x; ej.y = y; }
+      break;
+    }
+    ej.x = x; ej.y = y;
+    ej.pasos--;
+    revelar(x, y, 1);
+  }
+  if (ej.destino && ej.x === ej.destino.x && ej.y === ej.destino.y) {
+    anotar(`${EJERCITOS_ROMA.icono} El ${nombre} llegó a destino: ${nombreZona(ej.x, ej.y)}.`, "bien");
+    ej.destino = null;
+  }
+  // Si murieron todos, el ejército desaparece
+  if (!totalEnvio(ej.tropas)) {
+    estado.ejercitosRoma = estado.ejercitosRoma.filter((o) => o !== ej);
+    anotar(`💀 El ${nombre} fue destruido: no quedó ningún soldado.`, "mal");
+  }
+  limpiarOcupadas();
+  revisarFin();
+}
+
+// Cada año: los ejércitos recuperan sus pasos y siguen solos hacia su destino
+function ejercitosDelAnio() {
+  for (const ej of estado.ejercitosRoma) ej.pasos = pasosPorAnio(ej.tropas);
+  for (const ej of [...estado.ejercitosRoma]) {
+    if (estado.terminado) break;
+    if (ej.destino && estado.ejercitosRoma.includes(ej)) moverEjercito(ej);
+  }
+}
+
+// Nombre de una zona para los avisos ("Alba Longa", "una zona de los galos", ...)
 const nombreZona = (x, y) => {
   const d = duenoDe(x, y);
   const cap = esCapital(x, y);
   if (cap) return ENEMIGOS[cap].ciudad;
   const c = ciudadEnemigaEn(x, y);
   if (c) return c.nombre;
+  if (lugarEn(x, y) === "roma") return "Roma";
+  const col = coloniaEn(x, y);
+  if (col) return estado.colonias[col - 1].nombre;
   if (!d) return "una zona de tierra de nadie";
   if (d === "roma") return "una zona romana";
   return `una zona de ${pueblo(d)}`;
 };
-
-// Las tropas avanzan hacia el destino lo que puedan este año. Con el ⭐ General y marchas forzadas, más de una zona.
-function avanzarRumbo() {
-  let pasos = 0;
-  while (rumbo() && !estado.terminado) {
-    const r = rumbo();
-    if (esMia(r.x, r.y)) {
-      anotar(`🎯 ¡Tus tropas llegaron a destino! ${esCapital(r.x, r.y) || ciudadEnemigaEn(r.x, r.y) ? nombreZona(r.x, r.y) + " ya es romana" : "La zona marcada ya es romana"}.`, "bien");
-      estado.rumbo = null;
-      return;
-    }
-    const camino = caminoRumbo();
-    if (!camino) { anotar(`🎯 Tus tropas no encuentran camino por tierra hasta el destino. Elegí otro (o conseguí barcos para llegar por mar).`, "mal"); estado.rumbo = null; return; }
-    const { x, y } = camino[0];
-    const d = duenoDe(x, y);
-    if (!d) {
-      // Tierra de nadie: se ocupa sin pelear (un paso por año, o más con marcha forzada del General)
-      if (pasos > 0 && !marchaDisponible({ general: listos("general"), granGeneral: listos("granGeneral") }).ok) return;
-      const p = puedeOcupar(x, y);
-      if (!p.ok) { anotar(`🎯 Tus tropas se frenan: ${p.motivo}`); return; }
-      if (pasos > 0) anotarMarcha();
-      ocupar(x, y);
-      pasos++;
-      continue;
-    }
-    if (bloqueaRumbo(x, y)) {
-      anotar(`🎯 Tus tropas se frenan en la frontera de ${pueblo(d)}: estás en paz con ellos. Declarales la guerra o elegí otro destino.`);
-      return;
-    }
-    const envio = {};
-    for (const u in UNIDADES) envio[u] = listos(u);
-    if (!totalEnvio(envio)) { if (!pasos) anotar("🎯 Tus tropas no pueden avanzar este año: no tenés soldados listos."); return; }
-    const p = puedeAtacarZona(x, y);
-    if (!p.ok) { anotar(`🎯 Tus tropas se frenan: ${p.motivo}`); return; }
-    const forzada = puedeMarchaForzada(envio).ok;
-    const mio = poderAtaque(envio, x, y) * (forzada ? 1 - MARCHA_FORZADA.cansancio : 1);
-    if (mio < defensaZona(x, y, envio.catapulta || 0) * 0.9) {
-      anotar(`🎯 Tus tropas esperan refuerzos: ${nombreZona(x, y)} está muy defendida (~${estimar(defensaZona(x, y))} contra tus ~${estimar(mio)}).`);
-      return;
-    }
-    const res = atacarZona(x, y, envio, forzada);
-    pasos++;
-    if (!res || !res.gano || !res.forzada) return;
-  }
-}
 
 const textoRecursos = (rec) => Object.entries(rec).map(([r, v]) => `${v} ${RECURSOS[r].icono}`).join(", ");
 
@@ -2417,23 +2629,14 @@ function puedeCombatirMarcha(id) {
   return { ok: true };
 }
 
-// Salís a pelear contra el ejército que marcha hacia vos. envio = { lanceros: 3, ... }
-function combatirMarcha(id, envio) {
-  if (!puedeCombatirMarcha(id).ok) return null;
+// Batalla en el campo contra un ejército enemigo en marcha (desde Roma o con un ejército del mapa).
+// grupo: tus soldados (se les restan los muertos). Anota lo que pasó y devuelve { gano, muertos }.
+function chocarConMarcha(id, grupo, poder, lugar) {
   const e = estado.enemigos[id];
   const m = e.marcha;
   const R = EJERCITOS_RIVALES;
-  const grupo = {};
-  let total = 0;
-  for (const u in UNIDADES) {
-    grupo[u] = Math.max(0, Math.min(listos(u), Math.floor(envio[u] || 0)));
-    total += grupo[u];
-  }
-  if (!total) return null;
-  const p = posMarcha(id);
-  const lugar = esMia(p.x, p.y) && !lugarEn(p.x, p.y) && !coloniaEn(p.x, p.y) ? "tu territorio" : nombreZona(p.x, p.y);
-  for (const u in grupo) estado.ejercito[u] -= grupo[u];
-  const r = choque(ataqueContraMarcha(id, grupo), fuerzaMarchaEn(id));
+  const total = totalEnvio(grupo);
+  const r = choque(poder, fuerzaMarchaEn(id));
   let muertos;
   if (r.ganaA) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
@@ -2448,14 +2651,31 @@ function combatirMarcha(id, envio) {
     sumarMarcador(id, MARCADOR_GUERRA.campoDerrota);
     m.fuerza = Math.max(1, Math.round(m.fuerza * (1 - R.golpeDerrota)));
     e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.golpeDerrota);
-    anotar(`💀 Saliste a frenar al ejército de ${pueblo(id)} en ${lugar} y perdiste. Volvieron ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
+    anotar(`💀 Saliste a frenar al ejército de ${pueblo(id)} en ${lugar} y perdiste. Quedan ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
   }
+  return { gano: r.ganaA, muertos };
+}
+
+// Salís a pelear contra el ejército que marcha hacia vos. envio = { lanceros: 3, ... }
+function combatirMarcha(id, envio) {
+  if (!puedeCombatirMarcha(id).ok) return null;
+  const grupo = {};
+  let total = 0;
+  for (const u in UNIDADES) {
+    grupo[u] = Math.max(0, Math.min(listos(u), Math.floor(envio[u] || 0)));
+    total += grupo[u];
+  }
+  if (!total) return null;
+  const p = posMarcha(id);
+  const lugar = esMia(p.x, p.y) && !lugarEn(p.x, p.y) && !coloniaEn(p.x, p.y) ? "tu territorio" : nombreZona(p.x, p.y);
+  for (const u in grupo) estado.ejercito[u] -= grupo[u];
+  const { gano, muertos } = chocarConMarcha(id, grupo, ataqueContraMarcha(id, grupo), lugar);
   estado.cansadas = estado.cansadas || {};
   for (const u in grupo) {
     estado.ejercito[u] += grupo[u];
     estado.cansadas[u] = (estado.cansadas[u] || 0) + grupo[u];
   }
-  return { gano: r.ganaA, enviados: total, muertos };
+  return { gano, enviados: total, muertos };
 }
 
 // ---------- Guerras entre los otros pueblos ----------
@@ -2750,8 +2970,9 @@ function terminarTurno() {
     anotar("📜 " + ev.texto, bueno ? "bien" : "mal");
   }
 
-  // 7) Las tropas avanzan solas hacia el destino marcado
-  avanzarRumbo();
+  // 7) Los ejércitos del mapa siguen solos hacia su destino
+  limpiarOcupadas();
+  ejercitosDelAnio();
 }
 
 // ---------- Fin de partida ----------
