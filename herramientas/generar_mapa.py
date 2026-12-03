@@ -56,13 +56,15 @@ PALETA = [
 # La imagen nueva (833 x 424) en las coordenadas de la vieja (826 x 426):
 # píxel viejo (x, y) = píxel nuevo (x * sx + tx, y * sy + ty). Calculado comparando las costas.
 AJUSTE = (1.000625, 0.99875, -3.5, -0.75)
-ANCHO_VIEJO, ALTO_VIEJO = 866, 426
-# El mapa llegaba hasta la costa de China (826 píxeles viejos = 1033 casillas). Para que entre Corea se agrandó
-# hacia el este con las costas del dibujo del Inicio del Imperio (herramientas/mapa-imperio.png), corrido como dice
-# EXTENSION (píxel de mapa-mundo.png = píxel del dibujo + desplazamiento). Esa tierra nueva es tierra de nadie.
-# Las columnas viejas no cambian: su terreno se calcula primero, igual que antes (ver ANCHO_ANTES).
-EXTENSION = ("mapa-imperio.png", (17, 15))
-ANCHO_ANTES = 1033
+ANCHO_VIEJO, ALTO_VIEJO = 953, 426
+# El mapa llegaba hasta la costa de China (826 píxeles viejos = 1033 casillas). Se fue agrandando hacia el este
+# con las costas de los dibujos del Modo historia, uno detrás del otro (EXTENSIONES: dibujo y desplazamiento,
+# píxel de mapa-mundo.png = píxel del dibujo + desplazamiento). Esa tierra nueva es tierra de nadie.
+#   1. Inicio del Imperio: hasta Corea (1083 casillas).   2. Crisis del siglo III: hasta Japón.
+# Las columnas viejas no cambian: cada tanda se calcula después de las anteriores, igual que cuando se agregó.
+# ANCHOS: (casillas que había, último píxel viejo que leían esas casillas)
+EXTENSIONES = [("mapa-imperio.png", (17, 15)), ("mapa-crisis.png", (18, 11))]
+ANCHOS = [(1033, 825), (1083, 865)]
 
 # Capitales (en píxeles de la imagen). Se busca la casilla del pueblo más cercana a ese punto.
 # Tienen que coincidir con x, y de ENEMIGOS en data/ciudad.js (el programa las imprime al final).
@@ -243,18 +245,19 @@ def dist_segmento(px, py, a, b):
 
 
 def agrandar(im):
-    """Le agrega a mapa-mundo.png, a la derecha, la tierra y el mar del dibujo de EXTENSION (tierra en gris, mar en blanco)."""
-    dibujo = Image.open(AQUI / EXTENSION[0]).convert("RGB")
-    dx, dy = EXTENSION[1]
-    ancho = dibujo.width + dx
-    nueva = Image.new("RGB", (ancho, im.height), (255, 255, 255))
-    nueva.paste(im, (0, 0))
-    pd, pn = dibujo.load(), nueva.load()
-    for x in range(im.width, ancho):
-        for y in range(im.height):
-            c = pd[x - dx, min(dibujo.height - 1, max(0, y - dy))]
-            pn[x, y] = (255, 255, 255) if min(c) > 235 else (188, 188, 188)
-    return nueva
+    """Le agrega a mapa-mundo.png, a la derecha, la tierra y el mar de cada dibujo de EXTENSIONES (tierra en gris, mar en blanco)."""
+    for archivo, (dx, dy) in EXTENSIONES:
+        dibujo = Image.open(AQUI / archivo).convert("RGB")
+        ancho = dibujo.width + dx
+        nueva = Image.new("RGB", (ancho, im.height), (255, 255, 255))
+        nueva.paste(im, (0, 0))
+        pd, pn = dibujo.load(), nueva.load()
+        for x in range(im.width, ancho):
+            for y in range(im.height):
+                c = pd[x - dx, min(dibujo.height - 1, max(0, y - dy))]
+                pn[x, y] = (255, 255, 255) if min(c) > 235 else (188, 188, 188)
+        im = nueva
+    return im
 
 
 def main():
@@ -272,8 +275,9 @@ def main():
         fila = []
         for hx in range(W):
             px, py = a_imagen(hx, hy)
-            # (las columnas viejas leen la imagen como antes, cuando terminaba en el píxel 825)
-            fila.append(letra[min(h - 1, int(py))][min(w - 1 if hx >= ANCHO_ANTES else 825, int(px))])
+            # (las columnas viejas leen la imagen como antes, cuando terminaba más cerca)
+            tope = next((ultimo for ancho, ultimo in ANCHOS if hx < ancho), w - 1)
+            fila.append(letra[min(h - 1, int(py))][min(tope, int(px))])
         duenos.append(fila)
 
     # Capitales: la casilla del pueblo más cercana al punto elegido
@@ -309,7 +313,8 @@ def main():
     bosque, colina, rugoso, torcer = ruido(1, 6), ruido(2, 5), ruido(3, 2.5), ruido(4, 9)
     terreno = [[None] * W for _ in range(H)]
     # (primero las columnas que ya existían y después las nuevas: así el ruido de las viejas sale igual que antes)
-    for hy, hx in [(hy, hx) for hy in range(H) for hx in range(min(W, ANCHO_ANTES))] +                   [(hy, hx) for hy in range(H) for hx in range(ANCHO_ANTES, W)]:
+    tandas = [0] + [ancho for ancho, _ in ANCHOS] + [W]
+    for hy, hx in [(hy, hx) for a, b in zip(tandas, tandas[1:]) for hy in range(H) for hx in range(a, b)]:
             if duenos[hy][hx] == "~":
                 terreno[hy][hx] = "~"
                 continue

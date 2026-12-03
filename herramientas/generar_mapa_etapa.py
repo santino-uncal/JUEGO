@@ -1,7 +1,7 @@
 # Genera el mapa de dueños de una etapa del Modo historia a partir de un dibujo del usuario.
 # Uso (desde la carpeta del juego):   py herramientas/generar_mapa_etapa.py   (o con el id de una etapa: ... imperio)
 #
-# Etapas con mapa propio: ver ETAPAS (Guerras púnicas e Inicio del Imperio).
+# Etapas con mapa propio: ver ETAPAS (Guerras púnicas, Inicio del Imperio y Crisis del siglo III).
 # El terreno (mar, llanura, bosque, montaña) es el del mapa de siempre: solo cambia de quién es cada casilla.
 #
 # 1. El dibujo está corrido respecto de herramientas/mapa-mundo.png: "desplazamiento" lo acomoda.
@@ -26,6 +26,7 @@ AQUI = Path(__file__).parent
 #   desplazamiento: píxel de mapa-mundo.png = píxel del dibujo + desplazamiento (calculado comparando las costas)
 #   paleta: color del dibujo → letra del pueblo (ver "letra" en ENEMIGOS y en las etapas de data/historia.js)
 #   mismo_color: (letra, otra letra, x) si dos pueblos tienen el mismo color: al este de ese píxel va la otra letra
+#   solo_en: { letra: (desde x, hasta x) } para colores chiquitos que se pueden confundir con un borde de otro lado
 #   ciudades: ciudades de los pueblos (en píxeles del dibujo). Se busca la casilla del pueblo más cercana.
 #             Las que ya existían en el juego se ponen con su casilla (en data/ciudad.js) y se controlan en el navegador.
 ETAPAS = {
@@ -183,6 +184,96 @@ ETAPAS = {
             "q": [("Gimhae", 831, 173)],
         },
     },
+    "crisis": {
+        "dibujo": "mapa-crisis.png",
+        "desplazamiento": (18, 11),
+        "paleta": [
+            ((255, 255, 255), "~"),   # mar
+            ((188, 188, 188), "-"),   # tierra de nadie
+            ((237, 28, 36), "R"),     # Imperio romano
+            ((0, 128, 64), "W"),      # Celtas
+            ((255, 127, 39), "B"),    # Imperio galo
+            ((0, 0, 255), "G"),       # Germanos
+            ((128, 0, 128), "c"),     # Alamanes
+            ((128, 0, 255), "D"),     # Godos
+            ((0, 0, 160), "b"),       # Reino del Bósforo
+            ((0, 128, 0), "Q"),       # Tribus bereberes
+            ((255, 201, 14), "p"),    # Imperio de Palmira
+            ((128, 128, 255), "e"),   # Nabateos
+            ((0, 128, 128), "V"),     # Kush
+            ((0, 64, 128), "F"),      # Aksum
+            ((128, 0, 64), "i"),      # Reino himyarita
+            ((255, 0, 128), "a"),     # Saba
+            ((255, 128, 0), "h"),     # Reino de Hadramaut
+            ((63, 72, 204), "P"),     # Imperio sasánida
+            ((239, 228, 176), "s"),   # Alanos
+            ((153, 217, 234), "k"),   # Kangju
+            ((200, 191, 231), "w"),   # Wusun
+            ((112, 146, 190), "x"),   # Xiongnu del sur
+            ((0, 162, 232), "f"),     # Imperio kushán
+            ((255, 242, 0), "d"),     # Saka
+            ((185, 122, 87), "O"),    # Dinastía Mahameghavahana
+            ((136, 0, 21), "g"),      # Imperio Vakataka
+            ((255, 128, 128), "l"),   # Dinastía Chola
+            ((255, 255, 128), "j"),   # Reino Pandya
+            ((128, 255, 128), "n"),   # Anuradhapura
+            ((255, 255, 0), "J"),     # Cao Wei
+            ((255, 128, 255), "m"),   # Shu Han
+            ((255, 128, 192), "v"),   # Wu
+            ((0, 128, 255), "t"),     # Champa
+            ((128, 255, 255), "u"),   # Funan
+            ((0, 255, 128), "y"),     # Langkasuka
+            ((128, 255, 0), "o"),     # Goguryeo
+            ((0, 255, 64), "z"),      # Okjeo del norte
+            ((0, 255, 255), "q"),     # Okjeo del sur
+            ((0, 128, 192), "r"),     # Dongye
+            ((128, 128, 192), "1"),   # Baekje
+            ((255, 0, 255), "2"),     # Confederación Mahan
+            ((128, 64, 64), "3"),     # Silla
+            ((255, 128, 64), "4"),    # Confederación Gaya
+            ((0, 255, 0), "5"),       # Wa
+        ],
+        # (los colores de Corea son tan chicos que un borde de otro lado los podría imitar)
+        "solo_en": {l: (790, 870) for l in "zqr1234"},
+        "ciudades": {
+            "W": [("Alt Clut", 35, 28)],
+            "c": [("Agri Decumates", 165, 92)],
+            "b": [("Panticapea", 290, 100)],
+            "Q": [("Altava", 110, 202), ("Rusaddir", 135, 205)],
+            "e": [("Petra", 274, 214), ("Bostra", 285, 205)],
+            "V": [("Meroe", 250, 300), ("Napata", 245, 278)],
+            "F": [("Aksum", 280, 342), ("Adulis", 290, 320)],
+            "i": [("Zafar", 323, 334)],
+            "a": [("Marib", 329, 326)],
+            "h": [("Shabwa", 360, 318)],
+            "s": [("Tanais", 380, 85)],
+            "k": [("Bityan", 470, 100)],
+            "w": [("Chigu", 525, 118)],
+            "x": [("Longcheng", 559, 84)],
+            "f": [("Purushapura", 500, 200), ("Bactra", 482, 150), ("Kapisa", 497, 175)],
+            "d": [("Ujjayini", 505, 262), ("Barygaza", 490, 270)],
+            "O": [("Pataliputra", 590, 250), ("Tamralipta", 605, 270)],
+            "g": [("Nandivardhana", 525, 300)],
+            "l": [("Uraiyur", 530, 345)],
+            "j": [("Madurai", 525, 360)],
+            "n": [("Anuradhapura", 546, 379)],
+            "J": [("Luoyang", 722, 176), ("Ye", 735, 170), ("Chang'an", 703, 178), ("Ji", 775, 140), ("Dunhuang", 620, 125)],
+            "m": [("Chengdu", 700, 225)],
+            "v": [("Jianye", 765, 215), ("Panyu", 740, 280), ("Wuchang", 735, 235)],
+            "t": [("Indrapura", 700, 315)],
+            "u": [("Vyadhapura", 698, 350)],
+            "y": [("Langkasuka", 660, 365)],
+            "o": [("Gungnae", 812, 125), ("Jolbon", 808, 118)],
+            "z": [("Okjeo del norte", 836, 134)],
+            "q": [("Okjeo", 829, 142)],
+            "r": [("Dongye", 831, 156)],
+            "1": [("Wiryeseong", 827, 163)],
+            "2": [("Mokji", 824, 174)],
+            "3": [("Gyeongju", 835, 170)],
+            "4": [("Gimhae", 830, 179)],
+            "5": [("Yamatai", 860, 188), ("Izumo", 868, 180)],
+        },
+    },
 }
 
 
@@ -195,6 +286,9 @@ def letra_de(c, x, e):
     mismo = e.get("mismo_color")
     if mismo and mejor == mismo[0] and x > mismo[2]:
         mejor = mismo[1]
+    zona = e.get("solo_en", {}).get(mejor)
+    if zona and not zona[0] <= x <= zona[1]:
+        return mejor, 1e9
     return mejor, math.sqrt(dmin)
 
 
