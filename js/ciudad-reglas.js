@@ -34,16 +34,19 @@ const ENEMIGOS_BASE = JSON.parse(JSON.stringify(ENEMIGOS));
 const etapa = (partida = estado) => (partida && partida.historia && HISTORIA[partida.historia]) || null;
 
 // Deja los pueblos como son en la época de esa partida (nombres, capitales, ciudades, fuerza).
-// Los pueblos que en esa época no existen (los de "unir") quedan sin capital ni ciudades: d.fuera = true.
+// Los pueblos que en esa época no existen (los de "unir" y "fuera") quedan sin capital ni ciudades: d.fuera = true.
+// Los pueblos "nuevos" de la etapa solo existen en esa etapa.
 function aplicarHistoria(partida) {
   const h = etapa(partida);
-  for (const id in ENEMIGOS) {
-    const d = ENEMIGOS[id];
+  const nuevos = (h && h.nuevos) || {};
+  for (const id in ENEMIGOS) if (!ENEMIGOS_BASE[id]) delete ENEMIGOS[id];
+  for (const id in { ...ENEMIGOS_BASE, ...nuevos }) {
+    const d = ENEMIGOS[id] || (ENEMIGOS[id] = {});
     for (const k in d) delete d[k];
-    Object.assign(d, JSON.parse(JSON.stringify(ENEMIGOS_BASE[id])));
+    Object.assign(d, JSON.parse(JSON.stringify(ENEMIGOS_BASE[id] || nuevos[id])));
     if (!h) continue;
     if (h.pueblos && h.pueblos[id]) Object.assign(d, JSON.parse(JSON.stringify(h.pueblos[id])));
-    if (h.unir && h.unir[id]) Object.assign(d, { fuera: true, x: -1000, y: -1000, ciudades: [] });
+    if ((h.unir && h.unir[id]) || (h.fuera && h.fuera.includes(id))) Object.assign(d, { fuera: true, x: -1000, y: -1000, ciudades: [] });
   }
   CIUDADES_EN.clear();
   for (const id in ENEMIGOS) ciudadesExtra(id).forEach((c, k) => CIUDADES_EN.set(c.y * MAPA_ANCHO + c.x, { id, k }));
@@ -52,7 +55,7 @@ function aplicarHistoria(partida) {
 // Arma una partida del Modo historia: el mapa de la época, Roma ya crecida, sus tecnologías y su ejército
 function armarEtapa(p) {
   const h = etapa(p);
-  for (const id of [...(h.conquistados || []), ...Object.keys(h.unir || {})]) p.enemigos[id].vivo = false;
+  for (const id of [...(h.conquistados || []), ...Object.keys(h.unir || {}), ...(h.fuera || [])]) p.enemigos[id].vivo = false;
   prepararMapa(p);
   // Ciudades romanas que no salen de ningún pueblo conquistado, y las de los pueblos vivos que quedaron en tierra romana
   for (const c of h.ciudadesRoma || []) {
@@ -128,7 +131,7 @@ function prepararMapa(partida) {
     partida.duenos = [];
     for (let y = 0; y < MAPA_ALTO; y++) {
       for (let x = 0; x < MAPA_ANCHO; x++) {
-        let id = duenoInicial(x, y);
+        let id = duenoInicial(x, y, partida);
         if (h && h.unir && h.unir[id]) id = h.unir[id];   // (en el Modo historia, pueblos que en esa época son parte de otro)
         partida.duenos.push(id);
       }
@@ -326,6 +329,7 @@ function explorarVarias(casillas) {
 function heredarMapas(id) {
   const radio = ENEMIGOS[id].conoce || EXPLORACION.conquista;
   const letra = ENEMIGOS[id].letra;
+  const inicial = mapaDuenos();
   const antes = Object.keys(ENEMIGOS).filter(descubierto);
   // Se recorre de casilla en casilla desde todo su territorio, hasta "radio" pasos
   const dist = new Int16Array(MAPA_ANCHO * MAPA_ALTO).fill(-1);
@@ -333,7 +337,7 @@ function heredarMapas(id) {
   for (let y = 0; y < MAPA_ALTO; y++)
     for (let x = 0; x < MAPA_ANCHO; x++) {
       const i = y * MAPA_ANCHO + x;
-      if (estado.duenos[i] === id || MAPA.duenos[y][x] === letra) { dist[i] = 0; frente.push(i); }
+      if (estado.duenos[i] === id || inicial[y][x] === letra) { dist[i] = 0; frente.push(i); }
     }
   let nuevas = 0;
   for (let paso = 0; frente.length; paso++) {
@@ -643,9 +647,15 @@ function largoViaje(camino) {
   return t;
 }
 
+// De quién es cada casilla al empezar: el mapa de siempre, o el de la etapa si tiene uno propio (data/mapa-<etapa>.js)
+function mapaDuenos(partida = estado) {
+  const h = etapa(partida);
+  return (h && typeof MAPAS_HISTORIA !== "undefined" && MAPAS_HISTORIA[partida.historia]) || MAPA.duenos;
+}
+
 // Letra del mapa → "roma", el id del pueblo, o null (mar o tierra de nadie)
-function duenoInicial(x, y) {
-  const letra = MAPA.duenos[y][x];
+function duenoInicial(x, y, partida = estado) {
+  const letra = mapaDuenos(partida)[y][x];
   if (letra === "R") return "roma";
   return Object.keys(ENEMIGOS).find((id) => ENEMIGOS[id].letra === letra) || null;
 }
