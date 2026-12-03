@@ -1,17 +1,18 @@
 # Genera el mapa de dueños de una etapa del Modo historia a partir de un dibujo del usuario.
-# Uso (desde la carpeta del juego):   py herramientas/generar_mapa_etapa.py
+# Uso (desde la carpeta del juego):   py herramientas/generar_mapa_etapa.py   (o con el id de una etapa: ... imperio)
 #
-# Por ahora hay una sola etapa con mapa propio: las Guerras púnicas (herramientas/mapa-punicas.png).
+# Etapas con mapa propio: ver ETAPAS (Guerras púnicas e Inicio del Imperio).
 # El terreno (mar, llanura, bosque, montaña) es el del mapa de siempre: solo cambia de quién es cada casilla.
 #
-# 1. El dibujo está corrido respecto de herramientas/mapa-mundo.png: DESPLAZAMIENTO lo acomoda.
-# 2. Cada píxel se clasifica por su color (PALETA). Los bordes borrosos toman el color de al lado.
+# 1. El dibujo está corrido respecto de herramientas/mapa-mundo.png: "desplazamiento" lo acomoda.
+# 2. Cada píxel se clasifica por su color ("paleta"). Los bordes borrosos toman el color de al lado.
 # 3. Cada casilla de tierra del mapa del juego toma la letra del píxel que le toca.
 #    Las casillas de tierra que en el dibujo caen en el mar toman la letra de la tierra más cercana.
 # 4. Se escribe data/mapa-<etapa>.js y una vista previa en herramientas/vista-<etapa>.png.
-#    Al final se imprime, para cada pueblo, en qué casilla cae cada ciudad pedida en CIUDADES.
+#    Al final se imprime, para cada pueblo, en qué casilla cae cada ciudad pedida en "ciudades".
 import math
 import re
+import sys
 from collections import deque
 from pathlib import Path
 from PIL import Image
@@ -19,110 +20,192 @@ from PIL import Image
 import generar_mapa as g
 
 AQUI = Path(__file__).parent
-ETAPA = "punicas"
-DIBUJO = AQUI / "mapa-punicas.png"
-# píxel de mapa-mundo.png = píxel del dibujo + DESPLAZAMIENTO (calculado comparando las costas)
-DESPLAZAMIENTO = (13, 15)
 
-# Color del dibujo → letra del pueblo (ver "letra" en ENEMIGOS y en las etapas de data/historia.js)
-PALETA = [
-    ((255, 255, 255), "~"),   # mar
-    ((188, 188, 188), "-"),   # tierra de nadie
-    ((237, 28, 36), "R"),     # Roma
-    ((0, 128, 0), "W"),       # Celtas (Britania)
-    ((0, 128, 64), "B"),      # Galos
-    ((0, 255, 0), "G"),       # Tribus germanas
-    ((255, 128, 0), "C"),     # Galos cisalpinos
-    ((128, 64, 64), "T"),     # Celtíberos
-    ((255, 128, 64), "Z"),    # Lusitanos
-    ((163, 73, 164), "K"),    # Cartago
-    ((128, 255, 255), "M"),   # Númidas
-    ((255, 128, 255), "Q"),   # Tribus bereberes
-    ((34, 177, 76), "e"),     # Egipto ptolemaico
-    ((64, 0, 128), "V"),      # Kush
-    ((0, 128, 128), "Y"),     # Ilirios
-    ((0, 64, 128), "N"),      # Peonios
-    ((0, 255, 255), "D"),     # Dacios
-    ((0, 0, 255), "X"),       # Reino odrisio
-    ((153, 217, 234), "c"),   # Macedonia
-    ((255, 127, 39), "d"),    # Epiro
-    ((185, 122, 87), "H"),    # Liga griega
-    ((255, 174, 201), "i"),   # Bitinia
-    ((0, 128, 255), "b"),     # Tribus del Bósforo
-    ((239, 228, 176), "s"),   # Esparta (el mismo color que Anuradhapura: se separan por dónde están)
-    ((136, 0, 21), "p"),      # Ponto
-    ((181, 230, 29), "g"),    # Galacia
-    ((0, 162, 232), "k"),     # Capadocia
-    ((255, 201, 14), "r"),    # Armenia
-    ((255, 242, 0), "P"),     # Imperio seléucida
-    ((0, 0, 160), "a"),       # Saba
-    ((128, 0, 128), "t"),     # Qataban
-    ((128, 0, 255), "h"),     # Hadramaut
-    ((63, 72, 204), "O"),     # Imperio maurya
-    ((200, 191, 231), "l"),   # Dinastía Chola
-    ((64, 0, 64), "y"),       # Yuezhi
-    ((0, 0, 128), "q"),       # Qin
-    ((0, 64, 0), "z"),        # Zhao
-    ((0, 64, 64), "x"),       # Yan
-    ((128, 64, 0), "w"),      # Wei
-    ((128, 128, 0), "j"),     # Han
-    ((128, 255, 128), "o"),   # Qi
-    ((128, 128, 64), "u"),    # Lu
-    ((255, 0, 128), "v"),     # Chu
-    ((0, 0, 64), "J"),        # Dinastía Zhou
-]
-# Esparta y Anuradhapura tienen el mismo color: lo que está al este de este píxel es Anuradhapura
-ANURADHAPURA = ("s", "n", 400)
-
-# Ciudades de los pueblos (en píxeles del dibujo). Se busca la casilla del pueblo más cercana.
-# Las que ya existían en el juego se ponen con su casilla (en data/ciudad.js) y acá solo se controlan.
-CIUDADES = {
-    "c": [("Pela", 206, 137), ("Anfípolis", 213, 131)],
-    "d": [("Ambracia", 192, 147)],
-    "s": [("Esparta", 202, 162)],
-    "i": [("Nicomedia", 250, 138)],
-    "b": [("Panticapea", 296, 101), ("Olbia", 278, 97)],
-    "p": [("Amasia", 285, 135), ("Trapezunte", 307, 132)],
-    "g": [("Ancira", 264, 146)],
-    "k": [("Mazaca", 292, 146)],
-    "r": [("Armavir", 340, 136), ("Tigranocerta", 330, 152)],
-    "e": [("Alejandría", 249, 205), ("Menfis", 251, 216), ("Tebas", 263, 243), ("Jerusalén", 268, 196)],
-    "t": [("Timna", 339, 326)],
-    "h": [("Shabwa", 366, 313)],
-    "l": [("Uraiyur", 535, 358)],
-    "n": [("Anuradhapura", 552, 375)],
-    "y": [("Dunhuang", 662, 120), ("Wuwei", 690, 140)],
-    "q": [("Xianyang", 705, 182), ("Chengdu", 690, 205)],
-    "z": [("Handan", 738, 160), ("Jinyang", 730, 140)],
-    "x": [("Ji", 784, 135)],
-    "w": [("Daliang", 740, 178)],
-    "j": [("Xinzheng", 728, 192)],
-    "o": [("Linzi", 768, 170)],
-    "u": [("Qufu", 758, 172)],
-    "v": [("Ying", 755, 222), ("Shouchun", 768, 205)],
-    "J": [("Luoyang", 723, 183)],
+# Cada etapa con mapa propio:
+#   dibujo: la imagen que mandó el usuario
+#   desplazamiento: píxel de mapa-mundo.png = píxel del dibujo + desplazamiento (calculado comparando las costas)
+#   paleta: color del dibujo → letra del pueblo (ver "letra" en ENEMIGOS y en las etapas de data/historia.js)
+#   mismo_color: (letra, otra letra, x) si dos pueblos tienen el mismo color: al este de ese píxel va la otra letra
+#   ciudades: ciudades de los pueblos (en píxeles del dibujo). Se busca la casilla del pueblo más cercana.
+#             Las que ya existían en el juego se ponen con su casilla (en data/ciudad.js) y se controlan en el navegador.
+ETAPAS = {
+    "punicas": {
+        "dibujo": "mapa-punicas.png",
+        "desplazamiento": (13, 15),
+        "paleta": [
+            ((255, 255, 255), "~"),   # mar
+            ((188, 188, 188), "-"),   # tierra de nadie
+            ((237, 28, 36), "R"),     # Roma
+            ((0, 128, 0), "W"),       # Celtas (Britania)
+            ((0, 128, 64), "B"),      # Galos
+            ((0, 255, 0), "G"),       # Tribus germanas
+            ((255, 128, 0), "C"),     # Galos cisalpinos
+            ((128, 64, 64), "T"),     # Celtíberos
+            ((255, 128, 64), "Z"),    # Lusitanos
+            ((163, 73, 164), "K"),    # Cartago
+            ((128, 255, 255), "M"),   # Númidas
+            ((255, 128, 255), "Q"),   # Tribus bereberes
+            ((34, 177, 76), "e"),     # Egipto ptolemaico
+            ((64, 0, 128), "V"),      # Kush
+            ((0, 128, 128), "Y"),     # Ilirios
+            ((0, 64, 128), "N"),      # Peonios
+            ((0, 255, 255), "D"),     # Dacios
+            ((0, 0, 255), "X"),       # Reino odrisio
+            ((153, 217, 234), "c"),   # Macedonia
+            ((255, 127, 39), "d"),    # Epiro
+            ((185, 122, 87), "H"),    # Liga griega
+            ((255, 174, 201), "i"),   # Bitinia
+            ((0, 128, 255), "b"),     # Tribus del Bósforo
+            ((239, 228, 176), "s"),   # Esparta (el mismo color que Anuradhapura: se separan por dónde están)
+            ((136, 0, 21), "p"),      # Ponto
+            ((181, 230, 29), "g"),    # Galacia
+            ((0, 162, 232), "k"),     # Capadocia
+            ((255, 201, 14), "r"),    # Armenia
+            ((255, 242, 0), "P"),     # Imperio seléucida
+            ((0, 0, 160), "a"),       # Saba
+            ((128, 0, 128), "t"),     # Qataban
+            ((128, 0, 255), "h"),     # Hadramaut
+            ((63, 72, 204), "O"),     # Imperio maurya
+            ((200, 191, 231), "l"),   # Dinastía Chola
+            ((64, 0, 64), "y"),       # Yuezhi
+            ((0, 0, 128), "q"),       # Qin
+            ((0, 64, 0), "z"),        # Zhao
+            ((0, 64, 64), "x"),       # Yan
+            ((128, 64, 0), "w"),      # Wei
+            ((128, 128, 0), "j"),     # Han
+            ((128, 255, 128), "o"),   # Qi
+            ((128, 128, 64), "u"),    # Lu
+            ((255, 0, 128), "v"),     # Chu
+            ((0, 0, 64), "J"),        # Dinastía Zhou
+        ],
+        "mismo_color": ("s", "n", 400),   # Esparta / Anuradhapura
+        "ciudades": {
+            "c": [("Pela", 206, 137), ("Anfípolis", 213, 131)],
+            "d": [("Ambracia", 192, 147)],
+            "s": [("Esparta", 202, 162)],
+            "i": [("Nicomedia", 250, 138)],
+            "b": [("Panticapea", 296, 101), ("Olbia", 278, 97)],
+            "p": [("Amasia", 285, 135), ("Trapezunte", 307, 132)],
+            "g": [("Ancira", 264, 146)],
+            "k": [("Mazaca", 292, 146)],
+            "r": [("Armavir", 340, 136), ("Tigranocerta", 330, 152)],
+            "e": [("Alejandría", 249, 205), ("Menfis", 251, 216), ("Tebas", 263, 243), ("Jerusalén", 268, 196)],
+            "t": [("Timna", 339, 326)],
+            "h": [("Shabwa", 366, 313)],
+            "l": [("Uraiyur", 535, 358)],
+            "n": [("Anuradhapura", 552, 375)],
+            "y": [("Dunhuang", 662, 120), ("Wuwei", 690, 140)],
+            "q": [("Xianyang", 705, 182), ("Chengdu", 690, 205)],
+            "z": [("Handan", 738, 160), ("Jinyang", 730, 140)],
+            "x": [("Ji", 784, 135)],
+            "w": [("Daliang", 740, 178)],
+            "j": [("Xinzheng", 728, 192)],
+            "o": [("Linzi", 768, 170)],
+            "u": [("Qufu", 758, 172)],
+            "v": [("Ying", 755, 222), ("Shouchun", 768, 205)],
+            "J": [("Luoyang", 723, 183)],
+        },
+    },
+    "imperio": {
+        "dibujo": "mapa-imperio.png",
+        "desplazamiento": (17, 15),
+        "paleta": [
+            ((255, 255, 255), "~"),   # mar
+            ((188, 188, 188), "-"),   # tierra de nadie
+            ((237, 28, 36), "R"),     # Imperio romano
+            ((0, 64, 128), "W"),      # Celtas
+            ((0, 128, 128), "c"),     # Cántabros
+            ((128, 128, 255), "G"),   # Germanos
+            ((255, 242, 0), "D"),     # Dacios
+            ((0, 162, 232), "X"),     # Reino odrisio
+            ((128, 0, 64), "b"),      # Tribus del Bósforo
+            ((181, 230, 29), "m"),    # Mauretania
+            ((239, 228, 176), "Q"),   # Tribus bereberes
+            ((153, 217, 234), "e"),   # Nabateos
+            ((112, 146, 190), "V"),   # Kush
+            ((34, 177, 76), "F"),     # Aksum
+            ((255, 0, 255), "i"),     # Reino himyarita
+            ((128, 64, 64), "a"),     # Saba
+            ((255, 128, 64), "t"),    # Qataban
+            ((0, 255, 0), "h"),       # Reino de Hadramaut
+            ((255, 201, 14), "r"),    # Armenia
+            ((63, 72, 204), "P"),     # Imperio parto
+            ((255, 174, 201), "s"),   # Alanos
+            ((185, 122, 87), "k"),    # Kangju
+            ((136, 0, 21), "w"),      # Wusun
+            ((200, 191, 231), "y"),   # Yuezhi
+            ((0, 128, 192), "d"),     # Saka
+            ((128, 128, 192), "O"),   # Dinastía Mahameghavahana
+            ((0, 255, 64), "p"),      # Imperio Satavahana
+            ((0, 255, 255), "g"),     # Kalinga
+            ((128, 255, 0), "l"),     # Dinastía Chola
+            ((255, 255, 0), "j"),     # Reino Pandya
+            ((255, 128, 255), "n"),   # Anuradhapura
+            ((255, 128, 128), "J"),   # Dinastía Han
+            ((255, 255, 128), "o"),   # Goguryeo
+            ((128, 255, 128), "u"),   # Okjeo
+            ((0, 255, 128), "v"),     # Dongye
+            ((0, 128, 255), "x"),     # Silla
+            ((128, 255, 255), "z"),   # Confederación Mahan
+            ((255, 128, 192), "q"),   # Confederación Byeonhan
+        ],
+        "ciudades": {
+            "c": [("Amaya", 35, 119)],
+            "m": [("Iol Caesarea", 75, 175), ("Volubilis", 45, 183)],
+            "Q": [("Garama", 150, 215)],
+            "e": [("Petra", 275, 210), ("Hegra", 285, 228)],
+            "V": [("Meroe", 252, 285), ("Napata", 245, 265)],
+            "F": [("Aksum", 280, 330), ("Adulis", 290, 310)],
+            "i": [("Zafar", 325, 325)],
+            "a": [("Marib", 333, 315)],
+            "t": [("Timna", 343, 319)],
+            "h": [("Shabwa", 365, 310)],
+            "r": [("Artaxata", 340, 135), ("Tigranocerta", 326, 145)],
+            "b": [("Panticapea", 292, 100)],
+            "X": [("Seutópolis", 218, 123)],
+            "s": [("Tanais", 370, 80)],
+            "k": [("Bityan", 470, 95)],
+            "w": [("Chigu", 515, 110)],
+            "y": [("Lanshi", 470, 160)],
+            "d": [("Sirkap", 497, 245)],
+            "O": [("Pataliputra", 590, 255)],
+            "p": [("Pratishthana", 520, 300)],
+            "g": [("Kalinganagara", 553, 293)],
+            "l": [("Uraiyur", 531, 344)],
+            "j": [("Madurai", 527, 357)],
+            "n": [("Anuradhapura", 547, 374)],
+            "J": [("Chang'an", 700, 190), ("Luoyang", 720, 185), ("Linzi", 765, 170), ("Ji", 780, 135), ("Chengdu", 690, 210), ("Panyu", 740, 270)],
+            "o": [("Jolbon", 815, 121)],
+            "u": [("Okjeo", 832, 128)],
+            "v": [("Dongye", 828, 150)],
+            "x": [("Gyeongju", 836, 166)],
+            "z": [("Mokji", 826, 170)],
+            "q": [("Gimhae", 831, 172)],
+        },
+    },
 }
 
 
-def letra_de(c, x):
+def letra_de(c, x, e):
     mejor, dmin = None, 1e9
-    for col, l in PALETA:
+    for col, l in e["paleta"]:
         d = sum((a - b) ** 2 for a, b in zip(c, col))
         if d < dmin:
             mejor, dmin = l, d
-    if mejor == ANURADHAPURA[0] and x > ANURADHAPURA[2]:
-        mejor = ANURADHAPURA[1]
+    mismo = e.get("mismo_color")
+    if mismo and mejor == mismo[0] and x > mismo[2]:
+        mejor = mismo[1]
     return mejor, math.sqrt(dmin)
 
 
-def clasificar(im):
+def clasificar(im, e):
     """Letra de cada píxel del dibujo (los bordes borrosos toman la letra de al lado)."""
     w, h = im.size
     px = im.load()
     letra = [[None] * w for _ in range(h)]
     for y in range(h):
         for x in range(w):
-            l, d = letra_de(px[x, y], x)
+            l, d = letra_de(px[x, y], x, e)
             # (exigente: los bordes son mezcla de dos colores y se parecen a un tercero)
             if d < 13:
                 letra[y][x] = l
@@ -154,7 +237,7 @@ def clasificar(im):
     return letra
 
 
-def a_dibujo(hx, hy):
+def a_dibujo(hx, hy, e):
     """Píxel del dibujo que le toca a una casilla (hace el camino inverso de generar_mapa.py)."""
     vx, vy = g.a_imagen(hx, hy)
     # Sicilia se movió en el mapa del juego: se busca su lugar original en el dibujo
@@ -164,7 +247,7 @@ def a_dibujo(hx, hy):
         vx, vy = vx - mx, vy - my
     sx, sy, tx, ty = g.AJUSTE
     nx, ny = vx * sx + tx, vy * sy + ty   # píxel de mapa-mundo.png
-    return nx - DESPLAZAMIENTO[0], ny - DESPLAZAMIENTO[1]
+    return nx - e["desplazamiento"][0], ny - e["desplazamiento"][1]
 
 
 def leer_terreno():
@@ -173,10 +256,11 @@ def leer_terreno():
     return re.findall(r'"([^"]*)"', bloque)
 
 
-def main():
-    im = Image.open(DIBUJO).convert("RGB")
+def generar(etapa):
+    e = ETAPAS[etapa]
+    im = Image.open(AQUI / e["dibujo"]).convert("RGB")
     w, h = im.size
-    letra = clasificar(im)
+    letra = clasificar(im, e)
     terreno = leer_terreno()
     H, W = len(terreno), len(terreno[0])
     duenos = [["~"] * W for _ in range(H)]
@@ -184,7 +268,7 @@ def main():
         for hx in range(W):
             if terreno[hy][hx] == "~":
                 continue
-            px, py = a_dibujo(hx, hy)
+            px, py = a_dibujo(hx, hy, e)
             ix, iy = int(px), int(py)
             duenos[hy][hx] = letra[iy][ix] if 0 <= ix < w and 0 <= iy < h else "-"
             if duenos[hy][hx] == "~":
@@ -203,13 +287,13 @@ def main():
                 duenos[y][x] = "-"
 
     # Ciudades: la casilla del pueblo más cercana al punto pedido
-    print("Ciudades (columna, fila):")
+    print(f"--- {etapa} ---\nCiudades (columna, fila):")
     marcas = []
-    for l, lista in CIUDADES.items():
+    for l, lista in e["ciudades"].items():
         for nombre, px, py in lista:
             # punto del dibujo → casilla aproximada
             sx, sy, tx, ty = g.AJUSTE
-            vx, vy = (px + DESPLAZAMIENTO[0] - tx) / sx, (py + DESPLAZAMIENTO[1] - ty) / sy
+            vx, vy = (px + e["desplazamiento"][0] - tx) / sx, (py + e["desplazamiento"][1] - ty) / sy
             cx, cy = g.a_hex(vx, vy)
             mejor = min(((abs(x - cx) + abs(y - cy), x, y) for y in range(max(0, cy - 15), min(H, cy + 16))
                          for x in range(max(0, cx - 15), min(W, cx + 16)) if duenos[y][x] == l), default=None)
@@ -219,30 +303,33 @@ def main():
             marcas.append((mejor[1], mejor[2]))
             print(f'  {l} {{ nombre: "{nombre}", x: {mejor[1]}, y: {mejor[2]} }}')
 
-    salida = AQUI.parent / "data" / f"mapa-{ETAPA}.js"
+    salida = AQUI.parent / "data" / f"mapa-{etapa}.js"
     with open(salida, "w", encoding="utf8") as f:
-        f.write(f"// De quién es cada casilla al empezar la etapa \"{ETAPA}\" del Modo historia (sale de la imagen herramientas/mapa-{ETAPA}.png).\n")
+        f.write(f"// De quién es cada casilla al empezar la etapa \"{etapa}\" del Modo historia (sale de la imagen herramientas/{e['dibujo']}).\n")
         f.write("// Se genera con herramientas/generar_mapa_etapa.py: no tocarlo a mano.\n")
         f.write("// Mismas letras que MAPA_DUENOS (ver \"letra\" en ENEMIGOS y en los pueblos de la etapa en data/historia.js).\n")
         f.write("var MAPAS_HISTORIA = typeof MAPAS_HISTORIA === \"undefined\" ? {} : MAPAS_HISTORIA;\n")
-        f.write(f"MAPAS_HISTORIA.{ETAPA} = [\n")
+        f.write(f"MAPAS_HISTORIA.{etapa} = [\n")
         for fila in duenos:
             f.write(f'  "{"".join(fila)}",\n')
         f.write("];\n")
     print(f"Mapa de {W} x {H}: {salida.name}")
 
     # Vista previa
-    colores = {l: c for c, l in PALETA}
+    colores = {l: c for c, l in e["paleta"]}
     colores["~"] = (60, 120, 200)
-    colores["n"] = (239, 228, 176)
+    if e.get("mismo_color"):
+        colores[e["mismo_color"][1]] = colores[e["mismo_color"][0]]
     prev = Image.new("RGB", (W, H))
     for y in range(H):
         for x in range(W):
             prev.putpixel((x, y), colores[duenos[y][x]])
     for x, y in marcas:
         prev.putpixel((x, y), (0, 0, 0))
-    prev.save(AQUI / f"vista-{ETAPA}.png")
+    prev.save(AQUI / f"vista-{etapa}.png")
 
 
 if __name__ == "__main__":
-    main()
+    # Sin nada: todas las etapas. Si no, las que se pidan (por ejemplo: py herramientas/generar_mapa_etapa.py imperio)
+    for etapa in sys.argv[1:] or ETAPAS:
+        generar(etapa)
