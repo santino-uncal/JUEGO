@@ -333,7 +333,6 @@ ETAPAS = {
         # (Inglaterra está dibujada muy chiquita y borrosa: sus colores se aceptan menos parecidos, pero solo ahí)
         "tolerancia": {l: 45 for l in "bcdefghijkl"},
         "solo_en": {**{l: (0, 90) for l in "bcdefghijkl"}, "C": (0, 400), "4": (400, 900)},
-        "isla_roma": 6,
         "ciudades": {
             "W": [("Tara", 21, 39)],
             "b": [("Alt Clut", 44, 24)],

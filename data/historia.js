@@ -23,6 +23,7 @@
 //            ("roma" = Roma). Las ciudades que quedan adentro cambian de dueño también.
 //   ciudadesRoma: ciudades romanas que no salen de ningún pueblo conquistado ({ nombre, x, y }).
 //   conocido: rectángulo del mapa que ya conocés al empezar ({ x: [desde, hasta], y: [desde, hasta] }).
+//   capital: { nombre, x, y } si tu capital no es Roma (Roma queda como una ciudad más del pueblo que la tenga).
 const HISTORIA = {
   punicas: {
     nombre: "Guerras púnicas", icono: "🐘", fecha: "264 a.C.", anio: -264,
@@ -449,11 +450,13 @@ const HISTORIA = {
 
   reconquista: {
     nombre: "Reconquista", icono: "⚓", fecha: "527 d.C.", anio: 527,
-    resumen: "Justiniano acaba de ser coronado emperador en Constantinopla y sueña con recuperar el oeste. Los vándalos tienen África, los ostrogodos toda Italia y los visigodos Hispania. Solo Roma, con su Senado, sigue fiel al emperador.",
-    intro: "Año 527 d.C. Justiniano es el nuevo emperador. Tenés Oriente, Grecia y los Balcanes, y el Senado de Roma se levantó a tu favor: la ciudad es tuya, pero está rodeada de godos. Los vándalos dominan África desde Cartago. ¡Recuperá el viejo Imperio de Occidente!",
+    resumen: "Justiniano acaba de ser coronado emperador en Constantinopla y sueña con recuperar el oeste. Los vándalos tienen África, los ostrogodos toda Italia (Roma incluida) y los visigodos Hispania.",
+    intro: "Año 527 d.C. Justiniano es el nuevo emperador y gobierna desde Constantinopla, la nueva capital del Imperio. Tenés Oriente, Grecia y los Balcanes, pero Roma y toda Italia están en manos de los ostrogodos, y los vándalos dominan África desde Cartago. ¡Recuperá el viejo Imperio de Occidente!",
     objetivo: { texto: "Recuperar África de los vándalos, Italia de los ostrogodos e Hispania de los visigodos", pueblos: ["cartagineses", "celtas", "celtiberos"] },
     victoria: "África, Italia e Hispania vuelven a ser romanas. El sueño de Justiniano se cumplió: el Mediterráneo es otra vez el <i>Mare Nostrum</i>.",
     periodo: 2,
+    // Tu capital es Constantinopla (en la casilla de Bizancio): Roma es una ciudad más de los ostrogodos
+    capital: { nombre: "Constantinopla", x: 313, y: 196 },
     techs: ["monarquia", "republica", "pax", "censo", "imperial", "urbanismo", "academia", "auxiliares", "limes", "comercio", "termas", "hormigon", "medicina"],
     recursos: { comida: 400, madera: 350, piedra: 300, oro: 600, ciencia: 0, poder: 200 },
     habitantes: 64, apoyo: 50, fama: 50,
@@ -463,14 +466,14 @@ const HISTORIA = {
                 "cuartel", "muralla", "herreria", "establo", "taller", "acueducto", "foro"],
     ejercito: { auxiliares: 40, caballeria: 30, legionarios: 10, catapulta: 4, general: 1 },
     barcos: 8, naves: 6,
-    conquistados: ["latinos", "liga", "peonios", "tracios", "ilirios",
-                   "cireneos", "rodios", "bizantinos", "sinopenses", "tirios"],
+    conquistados: ["liga", "peonios", "tracios", "ilirios",
+                   "cireneos", "rodios", "sinopenses", "tirios"],
     vasallos: [],
     guerras: { celtas: 4, persas: 10 },
     // El mapa de la época es el dibujo herramientas/mapa-reconquista.png (data/mapa-reconquista.js).
-    // Crimea es de los jázaros: el Bósforo ya no existe.
-    fuera: ["germanos", "numidas", "bereberes", "bosforo"],
-    unir: { etruscos: "celtas", umbros: "celtas", samnitas: "celtas", mesapios: "celtas", italos: "celtas", lusitanos: "celtiberos", emporitanos: "celtiberos", gaditanos: "celtiberos", masaliotas: "celtiberos" },
+    // Crimea es de los jázaros: el Bósforo ya no existe. Bizancio es tu capital, Constantinopla.
+    fuera: ["germanos", "numidas", "bereberes", "bosforo", "bizantinos"],
+    unir: { latinos: "celtas", etruscos: "celtas", umbros: "celtas", samnitas: "celtas", mesapios: "celtas", italos: "celtas", lusitanos: "celtiberos", emporitanos: "celtiberos", gaditanos: "celtiberos", masaliotas: "celtiberos" },
     ciudadesRoma: [{ nombre: "Sardes", x: 304, y: 235 }, { nombre: "Alejandría", x: 330, y: 347 }, { nombre: "Antioquía", x: 360, y: 262 }],
     // (los colores son los del dibujo)
     pueblos: {
@@ -481,11 +484,11 @@ const HISTORIA = {
                                  { nombre: "Hippo Regius", x: 160, y: 268 }, { nombre: "Leptis Magna", x: 206, y: 306 }],
                       desc: "Los vándalos cruzaron desde Hispania y le quitaron África a Roma hace cien años. Desde Cartago dominan el mar, Cerdeña y Sicilia." },
       celtas: { nombre: "Ostrogodos", ciudad: "Ravena", x: 196, y: 183, color: "#fff200", icono: "🛡️", fuerza: 900, crece: 8, muro: 0.5,
-                ciudades: [{ nombre: "Mediolanum", x: 178, y: 174 }, { nombre: "Verona", x: 185, y: 173 }, { nombre: "Augusta Taurinorum", x: 168, y: 178 },
+                ciudades: [{ nombre: "Roma", x: 196, y: 207 }, { nombre: "Mediolanum", x: 178, y: 174 }, { nombre: "Verona", x: 185, y: 173 }, { nombre: "Augusta Taurinorum", x: 168, y: 178 },
                            { nombre: "Veyes", x: 189, y: 191 }, { nombre: "Volaterrae", x: 194, y: 187 }, { nombre: "Spoletium", x: 202, y: 202 }, { nombre: "Perusia", x: 203, y: 196 },
                            { nombre: "Beneventum", x: 210, y: 215 }, { nombre: "Tarento", x: 233, y: 221 }, { nombre: "Consentia", x: 223, y: 230 },
                            { nombre: "Rhizon", x: 238, y: 195 }, { nombre: "Delminium", x: 227, y: 183 }],
-                desc: "La reina Amalasunta gobierna desde Ravena toda Italia y la costa de Dalmacia. Los godos son guerreros duros y no van a soltar Italia sin pelear." },
+                desc: "La reina Amalasunta gobierna desde Ravena toda Italia, Roma incluida, y la costa de Dalmacia. Los godos son guerreros duros y no van a soltar Italia sin pelear." },
       celtiberos: { nombre: "Visigodos", ciudad: "Toletum", x: 64, y: 224, color: "#00a2e8", fuerza: 700, crece: 6,
                     ciudades: [{ nombre: "Numancia", x: 74, y: 206 }, { nombre: "Caesaraugusta", x: 80, y: 210 }, { nombre: "Emerita Augusta", x: 40, y: 239 },
                                { nombre: "Gades", x: 49, y: 256 }, { nombre: "Barcino", x: 116, y: 212 }, { nombre: "Narbo", x: 118, y: 196 }, { nombre: "Massalia", x: 130, y: 191 }],

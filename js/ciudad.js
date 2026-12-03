@@ -143,7 +143,7 @@ function botonesCiudades() {
   const grupo = (id, icono, texto, lista) => `<button data-accion="ver-grupo" data-grupo="${id}" class="${g === id ? "activa" : ""}" ${lista && !lista.length ? "disabled" : ""}>
     ${icono} ${texto}${lista ? ` <small>(${lista.length})</small>` : ""}</button>`;
   let html = `<div class="grupos-ciudades">
-    ${grupo("roma", ICONOS_CIUDAD.roma, "Roma")}
+    ${grupo("roma", ICONOS_CIUDAD.roma, nombreCapital())}
     ${grupo("fundadas", ICONOS_CIUDAD.fundada, "Ciudades fundadas", fund)}
     ${grupo("conquistadas", ICONOS_CIUDAD.conquistada, "Ciudades conquistadas", conq)}
   </div>`;
@@ -372,7 +372,7 @@ function panelEjercito() {
     <small>(soldados + habitantes${bonusMuralla() ? ` + muralla +${bonusMuralla() * 100}%` : ""}${efecto("defensa") ? ` + tecnologías +${Math.round(efecto("defensa") * 100)}%` : ""})</small></p>
     <p>👥 Habitantes libres para alistar: <b>${libres()}</b></p>
     <h3>${EJERCITOS_ROMA.icono} Ejércitos en el mapa</h3>
-    <p class="ayuda">Armá un ejército con tus soldados: aparece en Roma como una ficha ⚔️ y lo movés por el mapa.
+    <p class="ayuda">Armá un ejército con tus soldados: aparece en ${nombreCapital()} como una ficha ⚔️ y lo movés por el mapa.
       Por tierra, las zonas enemigas solo se atacan así: las que gana quedan rayadas en rojo (ocupadas) hasta que termine la guerra.
       Mientras están afuera, esos soldados no defienden Roma.</p>
     ${estado.ejercitosRoma.map((ej) => tarjetaEjercito(ej, false)).join("")}
@@ -862,7 +862,7 @@ function dibujarMapa() {
     }
   }
   // Ciudades: Roma, las fundadas y las capitales que ya viste
-  capa.lugares.push({ x: MAPA.roma.x, y: MAPA.roma.y, icono: ICONOS_CIUDAD.roma, nombre: "Roma", mio: true, capital: true });
+  capa.lugares.push({ x: MAPA.roma.x, y: MAPA.roma.y, icono: ICONOS_CIUDAD.roma, nombre: nombreCapital(), mio: true, capital: true });
   estado.colonias.forEach((c) => { if (!c.conquistada) capa.lugares.push({ x: c.x, y: c.y, icono: ICONOS_CIUDAD[c.historica ? "conquistada" : "fundada"], nombre: c.nombre, mio: true }); });
   for (const id in ENEMIGOS) {
     const d = ENEMIGOS[id];
@@ -1273,7 +1273,7 @@ function pintarMapa() {
       ctx.font = `${Math.round(tam * 0.75)}px sans-serif`;
       ctx.fillText("⭐", cx, cy - tam * 0.9);
     }
-    if (e < 5 && !(l.mio && l.nombre === "Roma")) continue;   // muy de lejos los nombres se pisan
+    if (e < 5 && !(l.mio && l.capital)) continue;   // muy de lejos los nombres se pisan
     ctx.font = "bold 11px sans-serif";
     const tw = ctx.measureText(l.nombre).width + 8;
     const ty = cy + tam / 2 + 8;
@@ -1797,7 +1797,7 @@ function infoZona() {
   const ter = MAPA.terrenos[terreno(x, y)];
   const dueno = duenoDe(x, y);
   const lugar = lugarEn(x, y);
-  if (lugar === "roma") return `<h3>👑 Roma</h3><p>Tu ciudad. Desde acá salen tus ejércitos.</p>`;
+  if (lugar === "roma") return `<h3>👑 ${nombreCapital()}</h3><p>Tu capital. Desde acá salen tus ejércitos.</p>`;
   const col = coloniaEn(x, y);
   if (col) {
     const conq = estado.colonias[col - 1].conquistada;
@@ -1867,7 +1867,7 @@ function infoZona() {
     ${enGuerra && !marPosible ? `<p class="ayuda">⚔️ Para atacarla, mandá un ejército: ${estado.ejercitosRoma.length ? "elegí uno en el mapa o tocá el botón de abajo" : "armalo en la pestaña ⚔️ Ejército"}.</p>` : ""}
     ${marPosible && !p.ok ? `<p class="motivo"><small>${p.motivo}</small></p>` : ""}
     ${enGuerra
-      ? `${marPosible ? `<button data-accion="preparar" ${p.ok && !estado.terminado ? "" : "disabled"}>⛵ Atacar por mar desde Roma</button>` : ""}
+      ? `${marPosible ? `<button data-accion="preparar" ${p.ok && !estado.terminado ? "" : "disabled"}>⛵ Atacar por mar desde ${nombreCapital()}</button>` : ""}
          ${botonPaz(dueno)}`
       : esAliado(dueno) ? `<p class="ayuda">🤝 Son tus aliados. Los regalos se hacen en la pestaña 🗺️ Vecinos.</p>`
       : `<p class="ayuda">Estás en paz con ellos. Para atacar, primero declarales la guerra.</p>
@@ -2271,7 +2271,7 @@ function ventanaTropas(num) {
   }
   abrirModal(`
     <h2>${EJERCITOS_ROMA.icono} ${ej ? `Sumar soldados al ${nombreEjercito(ej)}` : "Formar un ejército"}</h2>
-    <p>${ej ? "Los soldados que elijas dejan Roma y se suman a este ejército." : `¿Cuántos soldados salen? El ejército aparece en Roma y avanza ${EJERCITOS_ROMA.pasos} zonas por año (una más si va un ⭐ General).`}
+    <p>${ej ? "Los soldados que elijas dejan Roma y se suman a este ejército." : `¿Cuántos soldados salen? El ejército aparece en ${nombreCapital()} y avanza ${EJERCITOS_ROMA.pasos} zonas por año (una más si va un ⭐ General).`}
       Los que se quedan siguen defendiendo Roma.</p>
     ${filas}
     <p id="comparacion"></p>

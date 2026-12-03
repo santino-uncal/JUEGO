@@ -38,6 +38,7 @@ const etapa = (partida = estado) => (partida && partida.historia && HISTORIA[par
 // Los pueblos "nuevos" de la etapa solo existen en esa etapa.
 function aplicarHistoria(partida) {
   const h = etapa(partida);
+  mudarCapital(partida);
   const nuevos = (h && h.nuevos) || {};
   for (const id in ENEMIGOS) if (!ENEMIGOS_BASE[id]) delete ENEMIGOS[id];
   for (const id in { ...ENEMIGOS_BASE, ...nuevos }) {
@@ -547,10 +548,8 @@ const esTierra = (x, y) => dentro(x, y) && terreno(x, y) !== "~";
 // Cerca de Roma cada hexágono es una zona chica; más lejos las zonas son medianas o grandes:
 // juntan un bloque de hexágonos, se cruzan más rápido y se ocupan de una sola vez.
 const tamanoPorDistancia = (d) => TAMANO_ZONAS.find((t) => t.hasta === undefined || d < t.hasta) || TAMANO_ZONAS[TAMANO_ZONAS.length - 1];
-// Ancho de la zona de cada casilla (se calcula una sola vez al cargar)
+// Ancho de la zona de cada casilla (se calcula en calcularZonas, al cargar y cada vez que se muda la capital)
 const ANCHO_ZONA = new Uint8Array(MAPA_ANCHO * MAPA_ALTO);
-for (let y = 0; y < MAPA_ALTO; y++)
-  for (let x = 0; x < MAPA_ANCHO; x++) ANCHO_ZONA[y * MAPA_ANCHO + x] = tamanoPorDistancia(distancia(x, y, MAPA.roma.x, MAPA.roma.y)).ancho;
 const anchoZona = (x, y) => ANCHO_ZONA[y * MAPA_ANCHO + x] || 1;
 const tamanoZona = (x, y) => TAMANO_ZONAS.find((t) => t.ancho === anchoZona(x, y)) || TAMANO_ZONAS[0];
 // Radio del bloque: 0 = un solo hexágono, 1 = el hexágono y sus 6 vecinos, 3 = 37 hexágonos...
@@ -587,7 +586,10 @@ const centroBloque = (q, s, r) => {
   return mejor;
 };
 const BLOQUE = new Int32Array(MAPA_ANCHO * MAPA_ALTO);
-{
+// Arma las zonas alrededor de la capital (MAPA.roma): chicas cerca, medianas y grandes lejos
+function calcularZonas() {
+  for (let y = 0; y < MAPA_ALTO; y++)
+    for (let x = 0; x < MAPA_ANCHO; x++) ANCHO_ZONA[y * MAPA_ANCHO + x] = tamanoPorDistancia(distancia(x, y, MAPA.roma.x, MAPA.roma.y)).ancho;
   const rc = cubo(MAPA.roma.x, MAPA.roma.y);
   for (let y = 0; y < MAPA_ALTO; y++)
     for (let x = 0; x < MAPA_ANCHO; x++) {
@@ -598,6 +600,19 @@ const BLOQUE = new Int32Array(MAPA_ANCHO * MAPA_ALTO);
       const [cq, cs] = centroBloque(c[0] - rc[0], c[1] - rc[1], r);
       BLOQUE[i] = (cq + 3000) * 6000 + (cs + 3000);
     }
+}
+calcularZonas();
+
+// La capital del jugador: Roma, o la que diga la etapa del Modo historia (por ejemplo Constantinopla en la Reconquista).
+// Todo el juego la busca en MAPA.roma; si se muda, las zonas se vuelven a armar alrededor de ella.
+const CAPITAL_BASE = { ...MAPA.roma };
+const nombreCapital = (partida = estado) => { const h = etapa(partida); return (h && h.capital && h.capital.nombre) || "Roma"; };
+function mudarCapital(partida) {
+  const h = etapa(partida);
+  const c = h && h.capital ? h.capital : CAPITAL_BASE;
+  if (c.x === MAPA.roma.x && c.y === MAPA.roma.y) return;
+  MAPA.roma = { x: c.x, y: c.y };
+  calcularZonas();
 }
 // Centro (x, y) del bloque de una casilla
 function centroDeBloque(x, y) {
@@ -958,7 +973,7 @@ function teImponen(id) {
     estado.resultado = "conquista";
     estado.conquistadoPor = id;
     estado.rendicion = true;
-    anotar(`💀 ¡${mayuscula(pueblo(id))} te ${verbo(id, "ganaron", "ganó")} la guerra! Entran en Roma y saquean la Regia 👑: sin el palacio del rey, Roma cae al instante. Tu reinado terminó.`, "mal");
+    anotar(`💀 ¡${mayuscula(pueblo(id))} te ${verbo(id, "ganaron", "ganó")} la guerra! Entran en ${nombreCapital()} y saquean la Regia 👑: sin el palacio, ${nombreCapital()} cae al instante. Tu reinado terminó.`, "mal");
     return;
   }
   // La guerra la empezaste vos: se llevan recursos y/o territorio
@@ -1726,7 +1741,7 @@ function puedeConstruir(tipo, ciudad = 0) {
   if (ed.requiere && !tiene(ed.requiere)) return { ok: false, motivo: `Necesitás investigar ${TECNOLOGIAS[ed.requiere].nombre}.` };
   if (ed.unico && (lotesDe(ciudad) || []).some((l) => l && l.tipo === tipo)) return { ok: false, motivo: `Ya hay uno en ${nombreCiudad(ciudad)}.` };
   if (ed.maravilla && cuenta(tipo, true) > 0) return { ok: false, motivo: `Ya tenés ${articuloEd(tipo) === "una" ? "la" : "el"} ${ed.nombre}: hay uno solo en todo el reino.` };
-  if (ed.maravilla && ciudad !== 0) return { ok: false, motivo: "Esta gran obra solo se puede construir en Roma." };
+  if (ed.maravilla && ciudad !== 0) return { ok: false, motivo: `Esta gran obra solo se puede construir en ${nombreCapital()}.` };
   if (trabajadoresDe(tipo) > libres()) return { ok: false, motivo: `Necesita ${trabajadoresDe(tipo)} habitantes libres (tenés ${libres()}).` };
   if (!alcanza(ed.costo)) return { ok: false, motivo: "No te alcanzan los recursos." };
   return { ok: true };
@@ -1811,7 +1826,7 @@ function mejorar(ciudad, lote) {
 const todosLotes = () => estado.lotes.concat(...(estado.colonias || []).map((c) => c.lotes));
 // Terrenos de una ciudad: 0 = Roma, 1 en adelante = las fundadas
 const lotesDe = (i) => (i === 0 ? estado.lotes : estado.colonias[i - 1] && estado.colonias[i - 1].lotes);
-const nombreCiudad = (i) => (i === 0 ? "Roma" : estado.colonias[i - 1].nombre);
+const nombreCiudad = (i) => (i === 0 ? nombreCapital() : estado.colonias[i - 1].nombre);
 
 // Número de la ciudad fundada en esa casilla (1, 2...) o 0 si no hay ninguna
 function coloniaEn(x, y) {
@@ -2526,7 +2541,7 @@ function formarEjercito(envio) {
   while (estado.ejercitosRoma.some((ej) => ej.num === num)) num++;
   const ej = { num, x: MAPA.roma.x, y: MAPA.roma.y, tropas, destino: null, pasos: pasosPorAnio(tropas) };
   estado.ejercitosRoma.push(ej);
-  anotar(`${EJERCITOS_ROMA.icono} Formás el ${nombreEjercito(ej)} con ${totalEnvio(tropas)} soldados. Ya aparece en el 🗺️ Mapa, en Roma: tocalo y elegí a dónde va.`);
+  anotar(`${EJERCITOS_ROMA.icono} Formás el ${nombreEjercito(ej)} con ${totalEnvio(tropas)} soldados. Ya aparece en el 🗺️ Mapa, en ${nombreCapital()}: tocalo y elegí a dónde va.`);
   return ej;
 }
 
@@ -2741,8 +2756,8 @@ function elegirObjetivo(id) {
 // Nombre del lugar al que marchan ("Roma", "Ostia", "una zona de tu territorio")
 function nombreObjetivo(marcha) {
   const o = marcha.objetivo;
-  if (!o || o.ciudad === 0) return "Roma";
-  if (o.ciudad) return lotesDe(o.ciudad) ? nombreCiudad(o.ciudad) : "Roma";
+  if (!o || o.ciudad === 0) return nombreCapital();
+  if (o.ciudad) return lotesDe(o.ciudad) ? nombreCiudad(o.ciudad) : nombreCapital();
   return "una zona de tu territorio";
 }
 
