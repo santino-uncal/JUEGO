@@ -166,6 +166,13 @@ function prepararMapa(partida) {
     }
   }
   ponerIndependientes(partida);
+  // Capitales conquistadas de ciudades independientes que se mudaron (Bizancio pasó al Bósforo): la ciudad se muda también
+  for (const c of partida.colonias || []) {
+    const d = c.conquistada && c.ciudad === undefined && ENEMIGOS[c.conquistada];
+    if (!d || !d.independiente || d.fuera || (c.x === d.x && c.y === d.y)) continue;
+    c.x = d.x; c.y = d.y;
+    partida.duenos[c.y * MAPA_ANCHO + c.x] = "roma";
+  }
   // Los pueblos que ya conquistaste te dan su ciudad (también en partidas guardadas de antes)
   partida.colonias = partida.colonias || [];
   for (const id in ENEMIGOS) if (!partida.enemigos[id].vivo && !ENEMIGOS[id].fuera) sumarCiudadesDelPueblo(id, partida);
@@ -197,8 +204,21 @@ function ponerIndependientes(partida) {
   partida.independientes = partida.independientes || [];
   for (const id in ENEMIGOS) {
     const d = ENEMIGOS[id];
-    if (!d.independiente || d.fuera || partida.independientes.includes(id)) continue;
+    if (!d.independiente || d.fuera) continue;
     const dueno = partida.enemigos[id].vivo ? id : "roma";
+    if (partida.independientes.includes(id)) {
+      // Partidas guardadas de antes de que la ciudad se mudara (Bizancio pasó al Bósforo):
+      // sus casillas viejas vuelven a quien las tenía en el mapa y la ciudad se pone en su lugar nuevo
+      if (dueno !== id || partida.duenos[d.y * MAPA_ANCHO + d.x] === id) continue;
+      partida.duenos.forEach((o, i) => {
+        if (o !== id) return;
+        const x = i % MAPA_ANCHO, y = Math.floor(i / MAPA_ANCHO);
+        let otro = duenoInicial(x, y, partida);
+        if (otro && otro !== "roma" && (!partida.enemigos[otro] || !partida.enemigos[otro].vivo)) otro = "roma";
+        partida.duenos[i] = otro === id ? null : otro;
+      });
+      partida.independientes = partida.independientes.filter((o) => o !== id);
+    }
     partida.duenos[d.y * MAPA_ANCHO + d.x] = dueno;
     for (const c of vecinas(d.x, d.y)) {
       const i = c.y * MAPA_ANCHO + c.x;

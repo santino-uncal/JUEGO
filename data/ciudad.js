@@ -505,7 +505,7 @@ const ENEMIGOS = {
   rodios:   { nombre: "Rodios", independiente: true, ciudad: "Rodas", icono: "☀️", color: "#fff5d6", x: 307, y: 251,
               fuerza: 14, crece: 1, muro: 0.75, cada: 8, botin: { oro: 150 }, tributo: { oro: 7 },
               desc: "Ciudad de marinos y mercaderes, con el gran Coloso del dios Sol en su puerto." },
-  bizantinos: { nombre: "Bizantinos", independiente: true, ciudad: "Bizancio", icono: "🐟", color: "#e0eef5", x: 313, y: 196,
+  bizantinos: { nombre: "Bizantinos", independiente: true, ciudad: "Bizancio", icono: "🐟", color: "#e0eef5", x: 315, y: 215,
               fuerza: 12, crece: 0.8, muro: 1, cada: 8, botin: { oro: 120, comida: 40 }, tributo: { oro: 6, comida: 2 },
               desc: "Ciudad griega sobre el estrecho que une el mar Egeo con el mar Negro. Sus murallas son famosas." },
   sinopenses: { nombre: "Sinopenses", independiente: true, ciudad: "Sinope", icono: "🐬", color: "#e6f5f0", x: 352, y: 206,

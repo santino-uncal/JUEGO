@@ -455,8 +455,8 @@ const HISTORIA = {
     objetivo: { texto: "Recuperar África de los vándalos, Italia de los ostrogodos e Hispania de los visigodos", pueblos: ["cartagineses", "celtas", "celtiberos"] },
     victoria: "África, Italia e Hispania vuelven a ser romanas. El sueño de Justiniano se cumplió: el Mediterráneo es otra vez el <i>Mare Nostrum</i>.",
     periodo: 2,
-    // Tu capital es Constantinopla (en la casilla de Bizancio): Roma es una ciudad más de los ostrogodos
-    capital: { nombre: "Constantinopla", x: 313, y: 196 },
+    // Tu capital es Constantinopla (en la casilla de Bizancio, sobre el Bósforo): Roma es una ciudad más de los ostrogodos
+    capital: { nombre: "Constantinopla", x: 315, y: 215 },
     techs: ["monarquia", "republica", "pax", "censo", "imperial", "urbanismo", "academia", "auxiliares", "limes", "comercio", "termas", "hormigon", "medicina"],
     recursos: { comida: 400, madera: 350, piedra: 300, oro: 600, ciencia: 0, poder: 200 },
     habitantes: 64, apoyo: 50, fama: 50,
