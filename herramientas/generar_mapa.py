@@ -56,7 +56,13 @@ PALETA = [
 # La imagen nueva (833 x 424) en las coordenadas de la vieja (826 x 426):
 # píxel viejo (x, y) = píxel nuevo (x * sx + tx, y * sy + ty). Calculado comparando las costas.
 AJUSTE = (1.000625, 0.99875, -3.5, -0.75)
-ANCHO_VIEJO, ALTO_VIEJO = 826, 426
+ANCHO_VIEJO, ALTO_VIEJO = 866, 426
+# El mapa llegaba hasta la costa de China (826 píxeles viejos = 1033 casillas). Para que entre Corea se agrandó
+# hacia el este con las costas del dibujo del Inicio del Imperio (herramientas/mapa-imperio.png), corrido como dice
+# EXTENSION (píxel de mapa-mundo.png = píxel del dibujo + desplazamiento). Esa tierra nueva es tierra de nadie.
+# Las columnas viejas no cambian: su terreno se calcula primero, igual que antes (ver ANCHO_ANTES).
+EXTENSION = ("mapa-imperio.png", (17, 15))
+ANCHO_ANTES = 1033
 
 # Capitales (en píxeles de la imagen). Se busca la casilla del pueblo más cercana a ese punto.
 # Tienen que coincidir con x, y de ENEMIGOS en data/ciudad.js (el programa las imprime al final).
@@ -236,8 +242,23 @@ def dist_segmento(px, py, a, b):
     return math.hypot(px - ax - t * dx, py - ay - t * dy)
 
 
+def agrandar(im):
+    """Le agrega a mapa-mundo.png, a la derecha, la tierra y el mar del dibujo de EXTENSION (tierra en gris, mar en blanco)."""
+    dibujo = Image.open(AQUI / EXTENSION[0]).convert("RGB")
+    dx, dy = EXTENSION[1]
+    ancho = dibujo.width + dx
+    nueva = Image.new("RGB", (ancho, im.height), (255, 255, 255))
+    nueva.paste(im, (0, 0))
+    pd, pn = dibujo.load(), nueva.load()
+    for x in range(im.width, ancho):
+        for y in range(im.height):
+            c = pd[x - dx, min(dibujo.height - 1, max(0, y - dy))]
+            pn[x, y] = (255, 255, 255) if min(c) > 235 else (188, 188, 188)
+    return nueva
+
+
 def main():
-    nueva = Image.open(AQUI / "mapa-mundo.png").convert("RGB")
+    nueva = agrandar(Image.open(AQUI / "mapa-mundo.png").convert("RGB"))
     sx, sy, tx, ty = AJUSTE
     im = nueva.transform((ANCHO_VIEJO, ALTO_VIEJO), Image.AFFINE, (sx, 0, tx, 0, sy, ty), resample=Image.NEAREST,
                          fillcolor=(255, 255, 255))
@@ -251,7 +272,8 @@ def main():
         fila = []
         for hx in range(W):
             px, py = a_imagen(hx, hy)
-            fila.append(letra[min(h - 1, int(py))][min(w - 1, int(px))])
+            # (las columnas viejas leen la imagen como antes, cuando terminaba en el píxel 825)
+            fila.append(letra[min(h - 1, int(py))][min(w - 1 if hx >= ANCHO_ANTES else 825, int(px))])
         duenos.append(fila)
 
     # Capitales: la casilla del pueblo más cercana al punto elegido
@@ -285,12 +307,11 @@ def main():
 
     # Terreno
     bosque, colina, rugoso, torcer = ruido(1, 6), ruido(2, 5), ruido(3, 2.5), ruido(4, 9)
-    terreno = []
-    for hy in range(H):
-        fila = []
-        for hx in range(W):
+    terreno = [[None] * W for _ in range(H)]
+    # (primero las columnas que ya existían y después las nuevas: así el ruido de las viejas sale igual que antes)
+    for hy, hx in [(hy, hx) for hy in range(H) for hx in range(min(W, ANCHO_ANTES))] +                   [(hy, hx) for hy in range(H) for hx in range(ANCHO_ANTES, W)]:
             if duenos[hy][hx] == "~":
-                fila.append("~")
+                terreno[hy][hx] = "~"
                 continue
             px, py = a_imagen(hx, hy)
             # cercanía a una cordillera: 1 en la cresta, 0 lejos (el ancho cambia con el ruido para que no sea una línea pareja)
@@ -323,8 +344,7 @@ def main():
                 t = "f"
             else:
                 t = "."
-            fila.append(t)
-        terreno.append(fila)
+            terreno[hy][hx] = t
     # Las capitales no quedan en montaña
     for x, y in capitales.values():
         if terreno[y][x] == "m":
