@@ -1,7 +1,7 @@
 # Genera el mapa de dueños de una etapa del Modo historia a partir de un dibujo del usuario.
 # Uso (desde la carpeta del juego):   py herramientas/generar_mapa_etapa.py   (o con el id de una etapa: ... imperio)
 #
-# Etapas con mapa propio: ver ETAPAS (Guerras púnicas, Inicio del Imperio y Crisis del siglo III).
+# Etapas con mapa propio: ver ETAPAS (las cuatro: Guerras púnicas, Inicio del Imperio, Crisis del siglo III y Reconquista).
 # El terreno (mar, llanura, bosque, montaña) es el del mapa de siempre: solo cambia de quién es cada casilla.
 #
 # 1. El dibujo está corrido respecto de herramientas/mapa-mundo.png: "desplazamiento" lo acomoda.
@@ -20,12 +20,15 @@ from PIL import Image
 import generar_mapa as g
 
 AQUI = Path(__file__).parent
+ROMA = (196, 207)   # casilla de la ciudad de Roma (MAPA.roma en data/ciudad.js)
 
 # Cada etapa con mapa propio:
 #   dibujo: la imagen que mandó el usuario
 #   desplazamiento: píxel de mapa-mundo.png = píxel del dibujo + desplazamiento (calculado comparando las costas)
 #   paleta: color del dibujo → letra del pueblo (ver "letra" en ENEMIGOS y en las etapas de data/historia.js)
 #   mismo_color: (letra, otra letra, x) si dos pueblos tienen el mismo color: al este de ese píxel va la otra letra
+#   tolerancia: { letra: n } cuánto se puede alejar un píxel del color para contar (13 si no se dice). Para zonas muy chicas y borrosas.
+#   isla_roma: radio (en casillas) alrededor de la ciudad de Roma que es de Roma aunque el dibujo diga otra cosa
 #   solo_en: { letra: (desde x, hasta x) } para colores chiquitos que se pueden confundir con un borde de otro lado
 #   ciudades: ciudades de los pueblos (en píxeles del dibujo). Se busca la casilla del pueblo más cercana.
 #             Las que ya existían en el juego se ponen con su casilla (en data/ciudad.js) y se controlan en el navegador.
@@ -274,6 +277,101 @@ ETAPAS = {
             "5": [("Yamatai", 860, 188), ("Izumo", 868, 180)],
         },
     },
+    "reconquista": {
+        "dibujo": "mapa-reconquista.png",
+        "desplazamiento": (12, 20),
+        "paleta": [
+            ((255, 255, 255), "~"),   # mar
+            ((188, 188, 188), "-"),   # tierra de nadie
+            ((237, 28, 36), "R"),     # Imperio bizantino
+            ((255, 255, 185), "W"),   # Irlanda
+            ((0, 255, 255), "b"),     # Reino de Strathclyde
+            ((128, 255, 0), "c"),     # Bernicia
+            ((0, 128, 192), "d"),     # Deira (el mismo color que Pallava: se separan por dónde están)
+            ((128, 255, 128), "e"),   # Reino de Mercia
+            ((239, 228, 176), "f"),   # Heptarquía británica
+            ((128, 128, 255), "g"),   # Reino de East Anglia
+            ((32, 0, 32), "h"),       # Reino de Essex
+            ((255, 174, 201), "i"),   # Wessex
+            ((255, 128, 255), "j"),   # Kent
+            ((255, 0, 128), "k"),     # Sussex
+            ((128, 0, 128), "l"),     # Dumnonia
+            ((63, 72, 204), "B"),     # Francos
+            ((255, 128, 0), "m"),     # Burgundios
+            ((112, 146, 190), "n"),   # Suevos
+            ((0, 162, 232), "T"),     # Visigodos
+            ((255, 201, 14), "K"),    # Vándalos
+            ((255, 242, 0), "C"),     # Ostrogodos
+            ((153, 217, 234), "D"),   # Gépidos
+            ((181, 230, 29), "o"),    # Jázaros
+            ((200, 191, 231), "p"),   # Nabateos
+            ((128, 255, 255), "q"),   # Kinda
+            ((255, 0, 255), "V"),     # Makuria
+            ((136, 0, 21), "F"),      # Aksum
+            ((128, 128, 0), "a"),     # Reino himyarita
+            ((185, 122, 87), "P"),    # Imperio sasánida
+            ((0, 128, 64), "r"),      # Heftalitas
+            ((0, 128, 255), "s"),     # Maitraka
+            ((128, 64, 64), "t"),     # Vardhana
+            ((0, 0, 64), "u"),        # Kannauj
+            ((255, 128, 128), "O"),   # Imperio Gupta
+            ((163, 73, 164), "v"),    # Vakataka
+            ((128, 128, 192), "w"),   # Nala
+            ((128, 0, 64), "x"),      # Dinastía Ganga oriental
+            ((64, 128, 128), "z"),    # Reino Pandya
+            ((0, 0, 255), "1"),       # Dinastía Ganga occidental
+            ((0, 255, 0), "2"),       # Kalabhra
+            ((128, 0, 255), "3"),     # Anuradhapura
+            ((255, 255, 0), "4"),     # Tuyuhun
+            ((128, 64, 0), "J"),      # Wei del norte
+            ((0, 64, 64), "5"),       # Liang
+            ((255, 128, 64), "6"),    # Goguryeo
+            ((0, 64, 128), "7"),      # Funan
+            ((0, 0, 160), "8"),       # Langkasuka
+        ],
+        "mismo_color": ("d", "y", 300),   # Deira / Pallava
+        # (Inglaterra está dibujada muy chiquita y borrosa: sus colores se aceptan menos parecidos, pero solo ahí)
+        "tolerancia": {l: 45 for l in "bcdefghijkl"},
+        "solo_en": {**{l: (0, 90) for l in "bcdefghijkl"}, "C": (0, 400), "4": (400, 900)},
+        "isla_roma": 6,
+        "ciudades": {
+            "W": [("Tara", 21, 39)],
+            "b": [("Alt Clut", 44, 24)],
+            "c": [("Bamburgh", 58, 30)],
+            "d": [("Eboracum", 65, 40)],
+            "e": [("Tamworth", 62, 44)],
+            "f": [("Deganwy", 50, 44)],
+            "g": [("Rendlesham", 73, 46)],
+            "h": [("Lundenwic", 69, 52)],
+            "i": [("Venta", 60, 54)],
+            "j": [("Cantwaraburg", 73, 55)],
+            "k": [("Selsey", 67, 57)],
+            "l": [("Tintagel", 45, 58)],
+            "m": [("Lugdunum", 108, 95), ("Genava", 115, 88)],
+            "n": [("Bracara", 24, 122)],
+            "o": [("Tanais", 336, 88)],
+            "p": [("Bostra", 287, 208)],
+            "q": [("Qaryat al-Faw", 335, 245)],
+            "r": [("Bactra", 488, 141), ("Panjikent", 480, 115)],
+            "s": [("Valabhi", 495, 262)],
+            "t": [("Thanesar", 549, 209)],
+            "u": [("Kannauj", 550, 224)],
+            "v": [("Nandivardhana", 530, 290)],
+            "w": [("Pushkari", 560, 279)],
+            "x": [("Kalinganagara", 573, 284)],
+            "y": [("Kanchipuram", 542, 315)],
+            "z": [("Madurai", 525, 341)],
+            "1": [("Talakad", 533, 336)],
+            "2": [("Kaveripattinam", 543, 350)],
+            "3": [("Anuradhapura", 552, 369)],
+            "4": [("Fuqi", 647, 137)],
+            "J": [("Luoyang", 728, 160), ("Chang'an", 709, 165), ("Pingcheng", 735, 130), ("Ye", 741, 158)],
+            "5": [("Jiankang", 771, 206), ("Jiangling", 740, 220), ("Panyu", 746, 271), ("Chengdu", 706, 216)],
+            "6": [("Pyongyang", 828, 150), ("Gungnae", 818, 116)],
+            "7": [("Vyadhapura", 704, 341)],
+            "8": [("Langkasuka", 666, 356)],
+        },
+    },
 }
 
 
@@ -301,7 +399,7 @@ def clasificar(im, e):
         for x in range(w):
             l, d = letra_de(px[x, y], x, e)
             # (exigente: los bordes son mezcla de dos colores y se parecen a un tercero)
-            if d < 13:
+            if d < e.get("tolerancia", {}).get(l, 13):
                 letra[y][x] = l
     g.rellenar(letra, w, h)
     # Manchitas sueltas: se borran y se vuelven a rellenar, salvo que sea el pedazo más grande de ese pueblo
@@ -379,6 +477,18 @@ def generar(etapa):
         for x in range(W):
             if duenos[y][x] is None:
                 duenos[y][x] = "-"
+
+    # Roma es una isla dentro de otro pueblo (la ciudad de Roma es MAPA.roma en data/ciudad.js)
+    if e.get("isla_roma"):
+        def cubo(x, y):
+            q = x - (y - (y & 1)) // 2
+            return q, y, -q - y
+        rq, rr, rs = cubo(*ROMA)
+        for hy in range(H):
+            for hx in range(W):
+                q, r, s = cubo(hx, hy)
+                if duenos[hy][hx] != "~" and max(abs(q - rq), abs(r - rr), abs(s - rs)) <= e["isla_roma"]:
+                    duenos[hy][hx] = "R"
 
     # Ciudades: la casilla del pueblo más cercana al punto pedido
     print(f"--- {etapa} ---\nCiudades (columna, fila):")
