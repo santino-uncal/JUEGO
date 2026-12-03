@@ -672,7 +672,7 @@ function botonesAliado(id) {
   const a = estado.enemigos[id].alianza;
   if (a.pedido) {
     const pg = puedeAyudar(id, "guerra"), po = puedeAyudar(id, "oro");
-    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="guerra" ${pg.ok && !estado.terminado ? "" : "disabled"} title="${pg.ok ? `Le declarás la guerra a ${pueblo(a.pedido.contra)} sin pagar poder político. +${ALIANZA.ayudar} 🤝 relación.` : pg.motivo}">⚔️ Defenderlos</button>`);
+    html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="guerra" ${pg.ok && !estado.terminado ? "" : "disabled"} title="${pg.ok ? `Le declarás la guerra ${aPueblo(a.pedido.contra)} sin pagar poder político. +${ALIANZA.ayudar} 🤝 relación.` : pg.motivo}">⚔️ Defenderlos</button>`);
     html.push(`<button data-accion="ayudar" data-enemigo="${id}" data-modo="oro" ${po.ok && !estado.terminado ? "" : "disabled"} title="${po.ok ? `Su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte. +${ALIANZA.ayudar} 🤝 relación.` : po.motivo}">💰 Mandar oro: ${textoCosto(ALIANZA.ayudaOro)}</button>`);
   }
   html.push(`<button data-accion="romper" data-enemigo="${id}" class="claro" ${estado.terminado ? "disabled" : ""} title="Dejan de ser tus aliados. Perdés ${-ALIANZA.romper} 🌟 fama, la relación baja ${-RELACIONES.sucesos.romper} y no van a querer aliarse de nuevo por ${ALIANZA.espera} años.">💔 Romper alianza</button>`);
@@ -1759,7 +1759,7 @@ function infoEjercitos() {
     const n = m.llega - estado.turno;
     const enSuTierra = duenoDe(casillaElegida.x, casillaElegida.y) === id;
     const enLaMia = esMia(casillaElegida.x, casillaElegida.y);
-    return `<div class="alerta"><h3>⚔️ Ejército de ${pueblo(id)}</h3>
+    return `<div class="alerta"><h3>⚔️ Ejército ${dePueblo(id)}</h3>
       <p>Marcha hacia <b>${nombreObjetivo(m)}</b> con ~${estimar(m.fuerza)} de fuerza. Llega ${n <= 1 ? "<b>el próximo año</b>" : `en ${n} años`}.
       ${enSuTierra ? "<br><small>Está en su tierra: pelea un poco mejor.</small>" : enLaMia ? "<br><small>Está en tu tierra: tus soldados pelean un poco mejor.</small>" : ""}</p>
       ${p.ok ? "" : `<p class="motivo"><small>${p.motivo}</small></p>`}
@@ -1802,7 +1802,7 @@ function infoZona() {
   if (col) {
     const conq = estado.colonias[col - 1].conquistada;
     const antes = estado.colonias[col - 1].ciudad === undefined ? "capital" : "ciudad";
-    return `<h3>${iconoCiudad(col)} ${estado.colonias[col - 1].nombre}</h3><p>${conq ? `Antigua ${antes} de ${pueblo(conq)}, ahora es de Roma` : estado.colonias[col - 1].historica ? "Una ciudad romana desde hace mucho" : "Una ciudad fundada por Roma"}: puede tener todos los edificios que tiene Roma. Comparte con Roma los recursos y los habitantes.</p>
+    return `<h3>${iconoCiudad(col)} ${estado.colonias[col - 1].nombre}</h3><p>${conq ? `Antigua ${antes} ${dePueblo(conq)}, ahora es de Roma` : estado.colonias[col - 1].historica ? "Una ciudad romana desde hace mucho" : "Una ciudad fundada por Roma"}: puede tener todos los edificios que tiene Roma. Comparte con Roma los recursos y los habitantes.</p>
       ${esPuertaRuta(x, y) ? `<p>🐫 Acá empieza la ${RUTAS_COMERCIALES.nombre}: las caravanas te dejan <b>+${RUTAS_COMERCIALES.oro} 💰 por año</b>.</p>` : ""}
       <button data-accion="ver-ciudad" data-ciudad="${col}">🏛️ Ver la ciudad</button>`;
   }
@@ -1837,9 +1837,9 @@ function infoZona() {
   const capital = lugar === dueno;
   const otra = !capital && ciudadEnemigaEn(x, y);
   const titulo = capital && d.independiente ? `${ICONOS_CIUDAD.independiente} ${d.ciudad}, ciudad independiente`
-    : capital ? `${ICONOS_CIUDAD.enemiga} ${d.ciudad}, capital de ${pueblo(dueno)}`
-    : otra ? `${ICONOS_CIUDAD.enemiga} ${otra.nombre}, ciudad de ${pueblo(dueno)}`
-    : `${ter.icono} ${ter.nombre} de ${pueblo(dueno)}`;
+    : capital ? `${ICONOS_CIUDAD.enemiga} ${d.ciudad}, capital ${dePueblo(dueno)}`
+    : otra ? `${ICONOS_CIUDAD.enemiga} ${otra.nombre}, ciudad ${dePueblo(dueno)}`
+    : `${ter.icono} ${ter.nombre} ${dePueblo(dueno)}`;
   const bonus = MAPA.bonusTerreno[terreno(x, y)];
   const detalle = capital && d.independiente
     ? `${d.desc} No es de ningún pueblo. Si la tomás, es tuya con sus alrededores y ${verbo(dueno, "te pagan", "te paga")} tributo cada año.`
@@ -1848,16 +1848,16 @@ function infoZona() {
     : otra ? `La defiende la mitad de su ejército con parte de sus murallas. Si la tomás, pasa a ser tuya <b>con las zonas de alrededor</b>, te llevás botín y podés construir en ella.${esPuertaRuta(x, y) ? `<br>🐫 Acá empieza la ${RUTAS_COMERCIALES.nombre}: si es tuya, las caravanas te dejan <b>+${RUTAS_COMERCIALES.oro} 💰 por año</b>.` : ""}<br><small>Ya le tomaste ${ciudadesTomadas(dueno)} de sus ${totalCiudades(dueno)} ciudades. ${textoPaz(dueno)}</small>`
     : `La defiende parte de su ejército${bonus ? ` (${ter.nombre.toLowerCase()}: +${bonus * 100}% de defensa)` : ""}. Si la ganás, queda <b>ocupada</b> (rayada en rojo) hasta que termine la guerra y te llevás algo de botín.`;
   if (esVasallo(dueno)) {
-    return `<h3>${titulo.replace(`capital de ${pueblo(dueno)}`, "reino vasallo de Roma")}</h3>
+    return `<h3>${titulo.replace(`capital ${dePueblo(dueno)}`, "reino vasallo de Roma")}</h3>
       <p>${textoVasallo(dueno)}</p>${botonVasallaje(dueno)}`;
   }
   const enGuerra = estado.enemigos[dueno].guerra;
   const pd = puedeDeclararGuerra(dueno);
   if (ocupada(x, y)) {
     return `<h3>${titulo}</h3>
-      <p>🚩 <b>Ocupada por tus ejércitos.</b> Sigue siendo de ${pueblo(dueno)}, pero la controlás vos hasta que termine la guerra.</p>
-      <p class="ayuda">Si ganás la guerra, pasa a ser de Roma. Si firmás la paz blanca o la perdés, vuelve a ser de ${pueblo(dueno)}.
-        Tus ejércitos pasan por acá sin pelear. Ya tenés ${plural(ocupadasDe(dueno), "1 zona ocupada", `${ocupadasDe(dueno)} zonas ocupadas`)} de ${pueblo(dueno)}.</p>
+      <p>🚩 <b>Ocupada por tus ejércitos.</b> Sigue siendo ${dePueblo(dueno)}, pero la controlás vos hasta que termine la guerra.</p>
+      <p class="ayuda">Si ganás la guerra, pasa a ser de Roma. Si firmás la paz blanca o la perdés, vuelve a ser ${dePueblo(dueno)}.
+        Tus ejércitos pasan por acá sin pelear. Ya tenés ${plural(ocupadasDe(dueno), "1 zona ocupada", `${ocupadasDe(dueno)} zonas ocupadas`)} ${dePueblo(dueno)}.</p>
       ${botonPaz(dueno)}`;
   }
   const marPosible = enGuerra && porMar(x, y) && costera(x, y);
@@ -2230,7 +2230,7 @@ function prepararAtaque(x, y) {
   const id = duenoDe(x, y);
   const d = ENEMIGOS[id];
   const otra = ciudadEnemigaEn(x, y);
-  const nombre = esCapital(x, y) === id ? d.ciudad : otra ? otra.nombre : `una zona de los ${d.nombre.toLowerCase()}`;
+  const nombre = esCapital(x, y) === id ? d.ciudad : otra ? otra.nombre : `una zona ${dePueblo(id)}`;
   let filas = "";
   for (const u in UNIDADES) {
     if (listos(u) === 0) continue;
@@ -2300,7 +2300,7 @@ function prepararCombate(id) {
       <input type="number" min="0" max="${listos(u)}" value="${listos(u)}" data-envio="${u}"></label>`;
   }
   abrirModal(`
-    <h2>${ENEMIGOS[id].icono} Salir al encuentro de ${pueblo(id)}</h2>
+    <h2>${ENEMIGOS[id].icono} Salir al encuentro ${dePueblo(id)}</h2>
     <p>Su ejército marcha hacia ${nombreObjetivo(m)}. Si lo derrotás en el camino, no llega: los que sobreviven vuelven a su casa y tardan años en volver a atacar.
       Si perdés, siguen marchando (un poco más débiles).</p>
     <p><small>Los que se quedan siguen defendiendo. Los que pelean descansan hasta el año que viene.</small></p>
@@ -2374,7 +2374,7 @@ function mostrarFin() {
       <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
       return;
     }
-    abrirModal(`<h2>¡Roma ha caído! 💀</h2><p>Los ${d ? d.nombre.toLowerCase() : "enemigos"} llegaron con un ejército mucho más grande que tus defensas, arrasaron con todo y tomaron Roma después de ${estado.turno} años.</p>
+    abrirModal(`<h2>¡Roma ha caído! 💀</h2><p>${d ? `${mayuscula(pueblo(estado.conquistadoPor))} ${verbo(estado.conquistadoPor, "llegaron", "llegó")} con un ejército mucho más grande que tus defensas, ${verbo(estado.conquistadoPor, "arrasaron", "arrasó")} con todo y ${verbo(estado.conquistadoPor, "tomaron", "tomó")}` : "Los enemigos llegaron con un ejército mucho más grande que tus defensas, arrasaron con todo y tomaron"} ${nombreCapital()} después de ${estado.turno} años.</p>
     <p><small>Para que no pase: entrená soldados, construí una muralla y mirá los avisos de ejércitos en camino.</small></p>
     <div class="fila centrado"><button data-accion="nueva">Jugar de nuevo</button>${botonPartidas()}</div>`);
     return;

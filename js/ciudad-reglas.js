@@ -424,7 +424,7 @@ function mandarInvestigadores(id) {
   if (!puedeMandarInvestigadores(id).ok) return false;
   pagar(INVESTIGADORES.costo);
   estado.investigadores.push({ id, vuelve: estado.turno + INVESTIGADORES.turnos, personas: INVESTIGADORES.personas });
-  anotar(`🔎 Contratás super investigadores: ${INVESTIGADORES.personas} habitantes salen de expedición a las tierras de ${pueblo(id)}. Vuelven en ${INVESTIGADORES.turnos} años.`);
+  anotar(`🔎 Contratás super investigadores: ${INVESTIGADORES.personas} habitantes salen de expedición a las tierras ${dePueblo(id)}. Vuelven en ${INVESTIGADORES.turnos} años.`);
   return true;
 }
 
@@ -448,7 +448,7 @@ function volverInvestigadores() {
       }
     });
     const nuevos = Object.keys(ENEMIGOS).filter((o) => descubierto(o) && !antes.includes(o));
-    anotar(`🔎 ¡Vuelven tus super investigadores! Dibujaron todo el territorio de ${pueblo(v.id)}${nuevas ? ` (${nuevas} zonas nuevas)` : ""}. Mirá el 🗺️ Mapa.${nuevos.length ? ` De paso descubrieron ${nuevos.map((o) => pueblo(o)).join(", ")}.` : ""}`, "bien");
+    anotar(`🔎 ¡Vuelven tus super investigadores! Dibujaron todo el territorio ${dePueblo(v.id)}${nuevas ? ` (${nuevas} zonas nuevas)` : ""}. Mirá el 🗺️ Mapa.${nuevos.length ? ` De paso descubrieron ${nuevos.map((o) => pueblo(o)).join(", ")}.` : ""}`, "bien");
   }
   estado.investigadores = quedan;
 }
@@ -483,7 +483,7 @@ function armarRuta(id, carga) {
   pagar(lleva);
   const anios = aniosRuta(id);
   estado.rutas.push({ id, lleva, vuelve: estado.turno + anios });
-  anotar(`🐪 Un comerciante sale hacia las tierras de ${pueblo(id)} con ${textoRecursos(lleva)}. Vuelve en ${anios} año${anios > 1 ? "s" : ""}.`);
+  anotar(`🐪 Un comerciante sale hacia las tierras ${dePueblo(id)} con ${textoRecursos(lleva)}. Vuelve en ${anios} año${anios > 1 ? "s" : ""}.`);
   return true;
 }
 
@@ -522,7 +522,7 @@ function volverComerciantes() {
       if (extra) gana.oro = (gana.oro || 0) + extra;
     }
     for (const r in gana) estado.rec[r] += gana[r];
-    let texto = `🐪 Vuelve tu comerciante de las tierras de ${pueblo(ruta.id)}. ${res.texto}`;
+    let texto = `🐪 Vuelve tu comerciante de las tierras ${dePueblo(ruta.id)}. ${res.texto}`;
     if (Object.keys(gana).length) texto += ` Trae ${textoRecursos(gana)}.`;
     if (res.tipo === "deuda") {
       const multa = Math.min(estado.rec.oro, res.multa);
@@ -760,7 +760,7 @@ function declararGuerra(id) {
   e.propuesta = null;
   // Ellos también van a venir a pelear
   if (!e.proximo || e.proximo < estado.turno + 3) e.proximo = estado.turno + e.cada;
-  anotar(`⚔️ ¡Roma le declara la guerra a ${pueblo(id)}! Pagaste ${costo.poder} ⚖️. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
+  anotar(`⚔️ ¡Roma le declara la guerra ${aPueblo(id)}! Pagaste ${costo.poder} ⚖️. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, RELACIONES.sucesos.guerra)}`, "mal");
   return true;
 }
 
@@ -973,14 +973,14 @@ function aceptarPropuesta(id) {
   const r = e.propuesta.recursos;
   for (const k in r) estado.rec[k] += r[k];
   cerrarGuerra(id);
-  anotar(`🕊️ Aceptás la oferta de ${pueblo(id)}: te dan ${textoRecursos(r)} y firman la paz blanca. Hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.paz)}`, "bien");
+  anotar(`🕊️ Aceptás la oferta ${dePueblo(id)}: te dan ${textoRecursos(r)} y firman la paz blanca. Hay tregua por ${PAZ.tregua} años.${cambiarRelacion(id, RELACIONES.sucesos.paz)}`, "bien");
   return true;
 }
 function rechazarPropuesta(id) {
   const e = estado.enemigos[id];
   if (!e.propuesta) return false;
   e.propuesta = null;
-  anotar(`✋ Rechazás la oferta de paz de ${pueblo(id)}. La guerra sigue.`);
+  anotar(`✋ Rechazás la oferta de paz ${dePueblo(id)}. La guerra sigue.`);
   return true;
 }
 
@@ -1204,7 +1204,7 @@ function regalar(id, tipo) {
     e.mapas = true;
     texto = `🗺️ Roma y ${pueblo(id)} se muestran sus mapas.${heredarMapas(id) || " Sus mapas no muestran nada que no conocieras."}`;
   } else {
-    texto = `${R.icono} ${verbo(id, "Les", "Le")} regalás ${textoRecursos(R.costo)} a ${pueblo(id)}.`;
+    texto = `${R.icono} ${verbo(id, "Les", "Le")} regalás ${textoRecursos(R.costo)} ${aPueblo(id)}.`;
   }
   anotar(texto + cambiarRelacion(id, R.relacion), "bien");
   return true;
@@ -1246,13 +1246,13 @@ function ayudarAliado(id, modo) {
   if (modo === "oro") {
     pagar(ALIANZA.ayudaOro);
     e.fuerza *= 1 + ALIANZA.ayudaFuerza;
-    anotar(`💰 Mandás ${textoRecursos(ALIANZA.ayudaOro)} a ${pueblo(id)} para pagar soldados contra ${pueblo(contra)}: su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte.${cambiarRelacion(id, ALIANZA.ayudar)}`, "bien");
+    anotar(`💰 Mandás ${textoRecursos(ALIANZA.ayudaOro)} ${aPueblo(id)} para pagar soldados contra ${pueblo(contra)}: su ejército se hace un ${Math.round(ALIANZA.ayudaFuerza * 100)}% más fuerte.${cambiarRelacion(id, ALIANZA.ayudar)}`, "bien");
   } else {
     const ec = estado.enemigos[contra];
     if (!ec.guerra) { ec.marcador = 0; ec.ofensiva = true; ec.propuesta = null; }
     ec.guerra = true;
     if (!ec.proximo || ec.proximo < estado.turno + 3) ec.proximo = estado.turno + ec.cada;
-    anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra a ${pueblo(contra)}! No te costó poder político. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
+    anotar(`⚔️ ¡Roma defiende a sus aliados y le declara la guerra ${aPueblo(contra)}! No te costó poder político. Mandá un ejército ⚔️ (pestaña ⚔️ Ejército) para atacar sus zonas.${cambiarRelacion(id, ALIANZA.ayudar)}${cambiarRelacion(contra, RELACIONES.sucesos.guerra)}`, "mal");
   }
   return true;
 }
@@ -1304,7 +1304,7 @@ function relacionesDelAnio() {
       const golpe = azar(ALIANZA.golpe[0], ALIANZA.golpe[1]);
       eo.fuerza = Math.max(1, eo.fuerza * (1 - golpe));
       if (eo.marcha) eo.marcha.fuerza = Math.max(1, Math.round(eo.marcha.fuerza * (1 - golpe)));
-      anotar(`🤝 ¡Tus aliados, ${pueblo(id)}, ${verbo(id, "atacan", "ataca")} a ${pueblo(o)} para ayudar a Roma! Su ejército pierde un ${Math.round(golpe * 100)}%${eo.marcha ? ", también el que marcha contra vos" : ""}.`, "bien");
+      anotar(`🤝 ¡Tus aliados, ${pueblo(id)}, ${verbo(id, "atacan", "ataca")} ${aPueblo(o)} para ayudar a Roma! Su ejército pierde un ${Math.round(golpe * 100)}%${eo.marcha ? ", también el que marcha contra vos" : ""}.`, "bien");
     }
     // Los muy amigos a veces te mandan un regalo
     if (e.relacion >= ALIANZA.amigos && Math.random() < ALIANZA.regaloAliado) {
@@ -2395,7 +2395,7 @@ function pelearZona(x, y, grupo, poder, bajas) {
   const otraCiudad = !capital && ciudadEnemigaEn(x, y);
   const enviados = totalEnvio(grupo);
   const r = choque(poder, defensaZona(x, y, grupo.catapulta || 0));
-  const lugar = capital ? datos.ciudad : otraCiudad ? otraCiudad.nombre : `una zona de los ${datos.nombre.toLowerCase()}`;
+  const lugar = capital ? datos.ciudad : otraCiudad ? otraCiudad.nombre : `una zona ${dePueblo(id)}`;
   let muertos;
 
   if (r.ganaA && (capital || otraCiudad)) pagar(costoZona(x, y));
@@ -2403,7 +2403,7 @@ function pelearZona(x, y, grupo, poder, bajas) {
     muertos = aplicarBajas(grupo, r.perdidaGanador);
     const { zonas, mapas } = quedarseConPueblo(id);
     for (const rec in datos.botin) estado.rec[rec] += datos.botin[rec];
-    anotar(`🏆 ¡Conquistaste ${datos.ciudad}! Los ${datos.nombre.toLowerCase()} se rinden y sus ${zonas} zonas pasan a ser de Roma. Botín: ${textoRecursos(datos.botin)}. Ahora te pagan tributo y podés construir en ${datos.ciudad}.${mapas}${cambiarApoyo(APOYO.sucesos.conquista)}${cambiarFama(FAMA.sucesos.conquista)}`, "bien");
+    anotar(`🏆 ¡Conquistaste ${datos.ciudad}! ${mayuscula(pueblo(id))} ${verbo(id, "se rinden", "se rinde")} y sus ${zonas} zonas pasan a ser de Roma. Botín: ${textoRecursos(datos.botin)}. Ahora te pagan tributo y podés construir en ${datos.ciudad}.${mapas}${cambiarApoyo(APOYO.sucesos.conquista)}${cambiarFama(FAMA.sucesos.conquista)}`, "bien");
   } else if (r.ganaA && otraCiudad) {
     // Otra ciudad del pueblo: te quedás con ella y con las zonas suyas que la rodean
     muertos = aplicarBajas(grupo, r.perdidaGanador);
@@ -2420,7 +2420,7 @@ function pelearZona(x, y, grupo, poder, bajas) {
     sumarCiudadConquistada(id, estado, otraCiudad.k);
     sumarMarcador(id, MARCADOR_GUERRA.ciudad);
     let texto = `🏰 ¡Tomaste ${lugar}! La ciudad${alrededor ? ` y ${alrededor} zona${alrededor > 1 ? "s" : ""} de alrededor pasan` : " pasa"} a ser de Roma y ya podés construir en ella. Botín: ${textoRecursos(botin)}.`;
-    texto += ` Ya le tomaste ${ciudadesTomadas(id)} de sus ${totalCiudades(id)} ciudades a ${pueblo(id)}.`;
+    texto += ` Ya le tomaste ${ciudadesTomadas(id)} de sus ${totalCiudades(id)} ciudades ${aPueblo(id)}.`;
     if (esPuertaRuta(x, y)) texto += ` 🐫 ¡Ahora controlás el comienzo de la ${RUTAS_COMERCIALES.nombre}! Las caravanas te dejan +${RUTAS_COMERCIALES.oro} 💰 por año.`;
     anotar(texto + cambiarRelacion(id, RELACIONES.sucesos.zona) + cambiarApoyo(APOYO.sucesos.ciudad) + cambiarFama(FAMA.sucesos.ciudad), "bien");
   } else if (r.ganaA) {
@@ -2745,7 +2745,7 @@ const nombreZona = (x, y) => {
   if (col) return estado.colonias[col - 1].nombre;
   if (!d) return "una zona de tierra de nadie";
   if (d === "roma") return "una zona romana";
-  return `una zona de ${pueblo(d)}`;
+  return `una zona ${dePueblo(d)}`;
 };
 
 const textoRecursos = (rec) => Object.entries(rec).map(([r, v]) => `${v} ${RECURSOS[r].icono}`).join(", ");
@@ -2925,13 +2925,13 @@ function chocarConMarcha(id, grupo, poder, lugar) {
     sumarMarcador(id, MARCADOR_GUERRA.campo);
     // Hasta que se rearmen, tardan como después de cualquier ataque
     e.proximo = estado.turno + e.cada + Math.floor(azar(-1, 2));
-    anotar(`🏆 ¡Saliste al encuentro del ejército de ${pueblo(id)} en ${lugar} y lo derrotaste! Los que quedaron vivos huyen a su casa. Perdiste ${muertos} de ${total} soldados.${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+    anotar(`🏆 ¡Saliste al encuentro del ejército ${dePueblo(id)} en ${lugar} y lo derrotaste! Los que quedaron vivos huyen a su casa. Perdiste ${muertos} de ${total} soldados.${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else {
     muertos = aplicarBajas(grupo, R.bajasDerrota);
     sumarMarcador(id, MARCADOR_GUERRA.campoDerrota);
     m.fuerza = Math.max(1, Math.round(m.fuerza * (1 - R.golpeDerrota)));
     e.fuerza = Math.max(1, e.fuerza - m.fuerza * R.golpeDerrota);
-    anotar(`💀 Saliste a frenar al ejército de ${pueblo(id)} en ${lugar} y perdiste. Quedan ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
+    anotar(`💀 Saliste a frenar al ejército ${dePueblo(id)} en ${lugar} y perdiste. Quedan ${total - muertos} de ${total} soldados. Ellos también sufrieron: ahora tienen ~${estimar(m.fuerza)} de fuerza y siguen hacia ${nombreObjetivo(m)}.${cambiarApoyo(APOYO.sucesos.derrota)}`, "mal");
   }
   return { gano: r.ganaA, muertos };
 }
@@ -3001,7 +3001,7 @@ function guerrasEntrePueblos() {
     eg.fuerza = Math.max(1, eg.fuerza * (1 - G.perdidaGanador));
     ep.fuerza = Math.max(1, ep.fuerza * (1 - G.perdidaPerdedor));
     const conocidos = descubierto(a) || descubierto(b);
-    const invadio = `⚔️ ${mayuscula(pueblo(a))} ${verbo(a, "invadieron", "invadió")} a ${pueblo(b)}`;
+    const invadio = `⚔️ ${mayuscula(pueblo(a))} ${verbo(a, "invadieron", "invadió")} ${aPueblo(b)}`;
     pedirAyuda(b, a);
     if (!r.ganaA) {
       if (conocidos) anotar(`${invadio}, pero ${verbo(a, "perdieron", "perdió")} la batalla.`);
@@ -3017,8 +3017,23 @@ function guerrasEntrePueblos() {
 }
 
 // "los samnitas" / "la liga griega", y el verbo que corresponde
-const pueblo = (id) => `${ENEMIGOS[id].articulo || (ENEMIGOS[id].singular ? "la" : "los")} ${ENEMIGOS[id].nombre.toLowerCase()}`;
-const verbo = (id, plural, singular) => (ENEMIGOS[id].singular ? singular : plural);
+// Cómo se nombra a un pueblo en una frase. El artículo sale del nombre (así también anda cuando una etapa le cambia el nombre):
+//   "Reino de Kush" → "el reino de Kush", "Dinastía Han" → "la dinastía Han", "Tribus germanas" → "las tribus germanas",
+//   "Epiro" → "el Epiro", un reino con nombre propio ("Bernicia", "Qin") va sin artículo, y los pueblos ("Ostrogodos") → "los ostrogodos".
+const PALABRAS_PUEBLO = { Reino: "el", Imperio: "el", Liga: "la", "Confederación": "la", "Dinastía": "la", "Heptarquía": "la", Tribus: "las" };
+const CON_ARTICULO = { Epiro: "el", Ponto: "el", Egipto: "el" };
+function partesPueblo(id) {
+  const d = ENEMIGOS[id], n = d.nombre, primera = n.split(" ")[0];
+  if (PALABRAS_PUEBLO[primera]) return { art: PALABRAS_PUEBLO[primera], texto: primera.toLowerCase() + n.slice(primera.length), plural: primera === "Tribus" };
+  if (CON_ARTICULO[primera]) return { art: CON_ARTICULO[primera], texto: n, plural: false };
+  if (d.singular) return { art: "", texto: n, plural: false };
+  return { art: "los", texto: n.toLowerCase(), plural: true };
+}
+const pueblo = (id) => { const p = partesPueblo(id); return p.art ? `${p.art} ${p.texto}` : p.texto; };
+// "a" y "de" delante del pueblo: "al reino de Kush", "del Epiro", "a Bernicia", "de los godos"
+const aPueblo = (id) => { const t = pueblo(id); return t.startsWith("el ") ? `al ${t.slice(3)}` : `a ${t}`; };
+const dePueblo = (id) => { const t = pueblo(id); return t.startsWith("el ") ? `del ${t.slice(3)}` : `de ${t}`; };
+const verbo = (id, plural, singular) => (partesPueblo(id).plural ? plural : singular);
 const mayuscula = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 
 // Atacan una zona tuya: si ganan, se la quedan y avanzan sobre alguna zona pegada
@@ -3033,7 +3048,7 @@ function defenderZona(id, x, y) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.5);
     sumarMarcador(id, MARCADOR_GUERRA.rechazoZona);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
-    anotar(`🛡️ ¡Los ${datos.nombre.toLowerCase()} quisieron quitarte una zona y los echaste! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo / 2)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+    anotar(`🛡️ ¡${mayuscula(pueblo(id))} ${verbo(id, "quisieron", "quiso")} quitarte una zona y ${verbo(id, "los", "lo")} echaste! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo / 2)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else {
     aplicarBajas(estado.ejercito, 0.2);
     sumarMarcador(id, MARCADOR_GUERRA.zonaPerdida);
@@ -3047,7 +3062,7 @@ function defenderZona(id, x, y) {
       estado.duenos[c.y * MAPA_ANCHO + c.x] = id;
       extra++;
     }
-    anotar(`🏳️ ¡Los ${datos.nombre.toLowerCase()} te conquistaron ${extra ? `${1 + extra} zonas` : "una zona"} de tu territorio!${cambiarApoyo(APOYO.sucesos.zonaPerdida)}${cambiarFama(FAMA.sucesos.zonaPerdida)}`, "mal");
+    anotar(`🏳️ ¡${mayuscula(pueblo(id))} te ${verbo(id, "conquistaron", "conquistó")} ${extra ? `${1 + extra} zonas` : "una zona"} de tu territorio!${cambiarApoyo(APOYO.sucesos.zonaPerdida)}${cambiarFama(FAMA.sucesos.zonaPerdida)}`, "mal");
   }
 }
 
@@ -3063,7 +3078,7 @@ function defenderColonia(id, ciudad) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.7);
     sumarMarcador(id, MARCADOR_GUERRA.rechazo);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
-    anotar(`🛡️ ¡${nombre} rechazó a los ${datos.nombre.toLowerCase()}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+    anotar(`🛡️ ¡${nombre} rechazó ${aPueblo(id)}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
     return;
   }
   aplicarBajas(estado.ejercito, 0.3);
@@ -3080,7 +3095,7 @@ function defenderColonia(id, ciudad) {
     quemado = ` Incendiaron: ${EDIFICIOS[lotes[i].tipo].nombre}.`;
     lotes[i] = null;
   }
-  anotar(`🔥 ¡Los ${datos.nombre.toLowerCase()} saquearon ${nombre}! Se llevaron un cuarto de tus recursos y murieron ${perdidos} habitantes.${quemado}${cambiarApoyo(APOYO.sucesos.saqueoColonia)}${cambiarFama(FAMA.sucesos.saqueoColonia)}`, "mal");
+  anotar(`🔥 ¡${mayuscula(pueblo(id))} ${verbo(id, "saquearon", "saqueó")} ${nombre}! Se llevaron un cuarto de tus recursos y murieron ${perdidos} habitantes.${quemado}${cambiarApoyo(APOYO.sucesos.saqueoColonia)}${cambiarFama(FAMA.sucesos.saqueoColonia)}`, "mal");
 }
 
 // Un pueblo enemigo llega a las puertas de Roma
@@ -3095,13 +3110,13 @@ function defenderRoma(id) {
     const muertos = aplicarBajas(estado.ejercito, r.perdidaGanador * 0.7);
     sumarMarcador(id, MARCADOR_GUERRA.rechazo);
     e.fuerza = Math.max(1, e.fuerza - atacantes * 0.8);
-    anotar(`🛡️ ¡Rechazaste a los ${datos.nombre.toLowerCase()}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
+    anotar(`🛡️ ¡Rechazaste ${aPueblo(id)}! Perdiste ${muertos} soldado(s).${cambiarApoyo(APOYO.sucesos.rechazo)}${cambiarFama(FAMA.sucesos.rechazo)}`, "bien");
   } else if (r.b >= r.a * ATAQUES_ENEMIGOS.aplastante) {
     // Los arrasaron: toman Roma y se termina la partida
     estado.terminado = true;
     estado.resultado = "conquista";
     estado.conquistadoPor = id;
-    anotar(`💀 ¡Los ${datos.nombre.toLowerCase()} arrasaron con tus defensas y tomaron Roma! Tu reinado terminó.`, "mal");
+    anotar(`💀 ¡${mayuscula(pueblo(id))} ${verbo(id, "arrasaron", "arrasó")} con tus defensas y ${verbo(id, "tomaron", "tomó")} ${nombreCapital()}! Tu reinado terminó.`, "mal");
   } else {
     aplicarBajas(estado.ejercito, 0.5);
     sumarMarcador(id, MARCADOR_GUERRA.saqueoRoma);
@@ -3117,7 +3132,7 @@ function defenderRoma(id) {
       quemado = ` Incendiaron: ${EDIFICIOS[estado.lotes[i].tipo].nombre}.`;
       estado.lotes[i] = null;
     }
-    anotar(`🔥 ¡Los ${datos.nombre.toLowerCase()} saquearon Roma! Te robaron la mitad de todo y murieron ${perdidos} habitantes.${quemado} El pueblo pierde la confianza en vos${cambiarApoyo(APOYO.sucesos.saqueo)}.${cambiarFama(FAMA.sucesos.saqueo)}`, "mal");
+    anotar(`🔥 ¡${mayuscula(pueblo(id))} ${verbo(id, "saquearon", "saqueó")} ${nombreCapital()}! Te robaron la mitad de todo y murieron ${perdidos} habitantes.${quemado} El pueblo pierde la confianza en vos${cambiarApoyo(APOYO.sucesos.saqueo)}.${cambiarFama(FAMA.sucesos.saqueo)}`, "mal");
   }
 }
 
@@ -3218,7 +3233,7 @@ function terminarTurno() {
       e.guerra = true;
       e.marcha = { fuerza: Math.round(e.fuerza * 0.6), llega: e.proximo, objetivo: elegirObjetivo(id) };
       prepararMarcha(id);
-      anotar(`⚠️ ¡Los ${datos.nombre.toLowerCase()} marchan hacia ${nombreObjetivo(e.marcha)}! Llegan en ${e.marcha.llega - estado.turno} años con unos ${estimar(e.marcha.fuerza)} de fuerza. Su ejército ya aparece en el 🗺️ Mapa: cuando entre en tu territorio o pase pegado a él, podés salir a pelearlo antes de que llegue.`, "mal");
+      anotar(`⚠️ ¡${mayuscula(pueblo(id))} ${verbo(id, "marchan", "marcha")} hacia ${nombreObjetivo(e.marcha)}! Llegan en ${e.marcha.llega - estado.turno} años con unos ${estimar(e.marcha.fuerza)} de fuerza. Su ejército ya aparece en el 🗺️ Mapa: cuando entre en tu territorio o pase pegado a él, podés salir a pelearlo antes de que llegue.`, "mal");
       if (!vista(datos.x, datos.y)) {
         revelar(datos.x, datos.y, 1);
         anotar(`👀 Tus vigías siguen las huellas y descubren de dónde vienen: ${datos.ciudad}. Ya aparece en el mapa.`);
